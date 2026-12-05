@@ -8,6 +8,13 @@ export const CHAT_MODELS = [
     images: true,
   },
   {
+    id: "gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
+    provider: "vertex",
+    reasoning: "medium",
+    images: true,
+  },
+  {
     id: "openai/gpt-6.1-sol",
     name: "GPT-6.1 Sol",
     provider: "openrouter",

@@ -11,6 +11,11 @@ describe("model assignment and blind evaluation", () => {
     expect(getChatModel()).toEqual(DEFAULT_CHAT_MODEL);
     expect(getChatModel().id).toBe("gemini-3.1-pro-preview");
     expect(CHAT_MODELS.map((model) => model.id)).toContain("gemini-4-argon");
+    expect(getChatModel("gemini-4-hydrogen")).toMatchObject({
+      provider: "vertex",
+      reasoning: "medium",
+      images: true,
+    });
     expect(CHAT_MODELS.map((model) => model.id)).not.toContain(
       "gemini-3.1-pro-preview",
     );
@@ -68,6 +73,11 @@ describe("model assignment and blind evaluation", () => {
       model: "gemini-3.1-pro-preview",
       provider: "vertex" as const,
       assignment: "gemini-4-argon" as const,
+    },
+    {
+      model: "gemini-4-argon",
+      provider: "vertex" as const,
+      assignment: "gemini-4-hydrogen" as const,
     },
   ])(
     "preserves $model on existing turns, retries and edits after the catalog changes",
