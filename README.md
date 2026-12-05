@@ -887,12 +887,13 @@ Synapse uses a **hybrid approach** to inject user knowledge into the AI's contex
 ## User-level chat model configuration
 
 Convex's `users.chatModel` assigns the model for new turns across web and mobile.
-The selector offers Gemini 4 Argon (`gemini-4-argon`) and Gemini 4 Hydrogen
-(`gemini-4-hydrogen`) through Vertex. Cortex uses medium reasoning for Hydrogen.
+The selector offers Gemini 4 Hydrogen (`gemini-4-hydrogen`) through Vertex.
+Cortex uses medium reasoning for Hydrogen.
 Existing Gemini 3.1 assignments and users without an explicit assignment keep
-`gemini-3.1-pro-preview` until they select another model. Argon is saved directly
-when selected; existing turns, retries and edits keep their original model.
-Released clients keep their existing catalog until the web/mobile app is updated.
+`gemini-3.1-pro-preview` until they select another model. Stored Argon
+assignments and selections from older clients use Hydrogen for new turns.
+Existing turns, retries and edits keep their original model. Released clients
+keep their existing catalog until the web/mobile app is updated.
 The active catalog also offers GPT-6.1 Sol, Claude Sonnet 5.5, Qwen3.8 27B,
 and Kimi K2.6 through OpenRouter. All choices support images. Sol, Sonnet and
 Qwen use high reasoning; Kimi uses thinking. Removed model IDs are not selectable.
@@ -923,7 +924,7 @@ mutation `users:setUserChatConfig` with:
 ```
 
 Omitted mutation fields keep their existing values. Available assignment IDs:
-`gemini-4-argon`, `gemini-4-hydrogen`, `openai/gpt-6.1-sol`,
+`gemini-4-hydrogen`, `openai/gpt-6.1-sol`,
 `anthropic/claude-sonnet-5.5`, `qwen/qwen3.8-27b`,
 `moonshotai/kimi-k2.6`.
 

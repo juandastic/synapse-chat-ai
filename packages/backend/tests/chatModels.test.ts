@@ -10,7 +10,10 @@ describe("model assignment and blind evaluation", () => {
   it("defaults historical turns to Gemini and rejects unapproved IDs", () => {
     expect(getChatModel()).toEqual(DEFAULT_CHAT_MODEL);
     expect(getChatModel().id).toBe("gemini-3.1-pro-preview");
-    expect(CHAT_MODELS.map((model) => model.id)).toContain("gemini-4-argon");
+    expect(CHAT_MODELS.map((model) => model.id)).not.toContain(
+      "gemini-4-argon",
+    );
+    expect(getChatModel("gemini-4-argon").id).toBe("gemini-4-hydrogen");
     expect(getChatModel("gemini-4-hydrogen")).toMatchObject({
       provider: "vertex",
       reasoning: "medium",
@@ -30,6 +33,25 @@ describe("model assignment and blind evaluation", () => {
     }
     expect(CHAT_MODELS.every((model) => model.images)).toBe(true);
   });
+
+  it.each([false, true])(
+    "uses Hydrogen on new turns for stored Argon assignments with selector visibility %s",
+    async (modelSelectorEnabled) => {
+      const f = await chatFixture({
+        chatModel: "gemini-4-argon",
+        modelSelectorEnabled,
+      });
+      expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
+        modelSelectorEnabled,
+        model: modelSelectorEnabled ? "gemini-4-hydrogen" : null,
+      });
+      const turn = await f.send();
+      expect(
+        (await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId)))
+          ?.generationTarget,
+      ).toEqual({ provider: "vertex", model: "gemini-4-hydrogen" });
+    },
+  );
 
   it.each([false, true])(
     "uses 27B for stored Max assignments when selector visibility is %s",
@@ -72,7 +94,7 @@ describe("model assignment and blind evaluation", () => {
     {
       model: "gemini-3.1-pro-preview",
       provider: "vertex" as const,
-      assignment: "gemini-4-argon" as const,
+      assignment: "gemini-4-hydrogen" as const,
     },
     {
       model: "gemini-4-argon",
@@ -213,12 +235,13 @@ describe("model assignment and blind evaluation", () => {
         ?.generationTarget?.model,
     ).toBe("gemini-3.1-pro-preview");
     await f.finish(previous.assistantMessageId);
+    // An old mobile bundle can still send Argon before it is updated.
     await f.owner.mutation(api.users.setChatModel, {
       model: "gemini-4-argon",
     });
     expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
       modelSelectorEnabled: true,
-      model: "gemini-4-argon",
+      model: "gemini-4-hydrogen",
     });
     await expect(
       f.owner.mutation(api.users.setChatModel, { model: "openrouter/auto" }),
@@ -228,12 +251,12 @@ describe("model assignment and blind evaluation", () => {
       modelSelectorEnabled: false,
     });
     expect((await f.t.run((ctx) => ctx.db.get(f.userId)))?.chatModel).toBe(
-      "gemini-4-argon",
+      "gemini-4-hydrogen",
     );
     const turn = await f.send("What is in this photo?", ["photo.png"]);
     expect(
       (await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId)))
         ?.generationTarget?.model,
-    ).toBe("gemini-4-argon");
+    ).toBe("gemini-4-hydrogen");
   });
 });
