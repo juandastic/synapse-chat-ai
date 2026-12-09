@@ -1,10 +1,10 @@
 /** Assignable chat choices. Google and memory processing keep their Vertex clients. */
 export const CHAT_MODELS = [
   {
-    id: "gemini-4-hydrogen",
-    name: "Gemini 4 Hydrogen",
+    id: "gemini-4-argon",
+    name: "Gemini 4 Argon",
     provider: "vertex",
-    reasoning: "medium",
+    reasoning: "default",
     images: true,
   },
   {
@@ -56,18 +56,18 @@ export const LEGACY_CHAT_MODELS = [
     images: true,
   },
   {
-    id: "gemini-4-argon",
-    name: "Gemini 4 Argon",
+    id: "gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
     provider: "vertex",
-    reasoning: "default",
+    reasoning: "medium",
     images: true,
   },
   DEFAULT_CHAT_MODEL,
 ] as const;
 
 export function getChatModel(id: string = DEFAULT_CHAT_MODEL.id) {
-  // Older clients can still submit Argon before they receive the updated catalog.
-  const selectedId = id === "gemini-4-argon" ? "gemini-4-hydrogen" : id;
+  // Older clients can still submit Hydrogen before they receive the updated catalog.
+  const selectedId = id === "gemini-4-hydrogen" ? "gemini-4-argon" : id;
   const model =
     CHAT_MODELS.find((entry) => entry.id === selectedId) ??
     (selectedId === DEFAULT_CHAT_MODEL.id ? DEFAULT_CHAT_MODEL : undefined);

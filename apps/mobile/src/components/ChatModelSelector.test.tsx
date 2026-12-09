@@ -39,15 +39,15 @@ it("opens model choices, persists a choice and closes the selector", async () =>
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
   );
-  const hydrogen = screen.getByRole("radio", { name: /Gemini 4 Hydrogen/ });
-  expect(hydrogen.props.accessibilityState.checked).toBe(false);
-  expect(screen.queryByRole("radio", { name: /Gemini 4 Argon/ })).toBeNull();
-  expect(screen.queryByRole("radio", { name: /Gemini 3.1 Pro/ })).toBeNull();
-  await fireEvent.press(hydrogen);
-  expect(props.onSelect).toHaveBeenCalledWith("gemini-4-hydrogen");
+  const argon = screen.getByRole("radio", { name: /Gemini 4 Argon/ });
+  expect(argon.props.accessibilityState.checked).toBe(false);
   expect(screen.queryByRole("radio", { name: /Gemini 4 Hydrogen/ })).toBeNull();
+  expect(screen.queryByRole("radio", { name: /Gemini 3.1 Pro/ })).toBeNull();
+  await fireEvent.press(argon);
+  expect(props.onSelect).toHaveBeenCalledWith("gemini-4-argon");
+  expect(screen.queryByRole("radio", { name: /Gemini 4 Argon/ })).toBeNull();
   await view.rerender(
-    <ChatModelSelector {...props} modelId="gemini-4-hydrogen" />,
+    <ChatModelSelector {...props} modelId="gemini-4-argon" />,
   );
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
