@@ -48,6 +48,8 @@ export const prepareContext = internalAction({
     compilation?: string;
     cacheName?: string;
     userId: string;
+    personaId?: string;
+    personaName?: string;
     requestId: string;
     compilationMetadata?: CompilationMetadata;
     promptMode: PromptMode;
@@ -151,6 +153,18 @@ export const prepareContext = internalAction({
       }
     }
 
+    let personaMeta: { personaId: string; personaName?: string } | null = null;
+    try {
+      personaMeta = await ctx.runQuery(internal.threads.getPersonaMetadata, {
+        threadId: session.threadId,
+      });
+    } catch (error) {
+      console.warn("[chat.prepareContext] Persona metadata lookup failed", {
+        sessionId: args.sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
     const requestId = `gen-${args.sessionId.slice(-6)}-${Date.now().toString(36)}`;
 
     const compilationMetadata =
@@ -185,6 +199,8 @@ export const prepareContext = internalAction({
       compilation: userKnowledge ?? undefined,
       cacheName,
       userId: session.userId,
+      personaId: personaMeta?.personaId,
+      personaName: personaMeta?.personaName,
       requestId,
       compilationMetadata,
       promptMode,

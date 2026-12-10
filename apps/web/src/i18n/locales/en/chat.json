@@ -57,6 +57,27 @@
     "delete": "Delete",
     "attachedImage": "Attached image"
   },
+  "feedback": {
+    "thumbsUp": "Helpful",
+    "thumbsDown": "Not helpful",
+    "removeFeedback": "Remove rating",
+    "savedDownHint": "Saved as 👎 · What felt off? (optional)",
+    "placeholder": "e.g. sounded generic / gave unsolicited advice...",
+    "skip": "Skip",
+    "save": "Save",
+    "saving": "Saving...",
+    "savedToast": "Note saved. Thanks.",
+    "saveFailed": "Couldn't save feedback. Try again.",
+    "addNote": "+ Add note",
+    "editNote": "Edit note",
+    "close": "Close",
+    "tags": [
+      "Tone felt off",
+      "Too long or generic",
+      "Assumed or made up facts",
+      "Forgot context"
+    ]
+  },
   "memoryPulse": {
     "label": "Your memory",
     "memories": "memories",

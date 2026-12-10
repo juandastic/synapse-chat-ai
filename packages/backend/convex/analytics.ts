@@ -59,6 +59,59 @@ export const capture = internalAction({
 });
 
 /**
+ * Capture PostHog LLM Analytics feedback events ($ai_metric and/or $ai_feedback)
+ * linked to a trace. Accepts non-$ keys because Convex forbids leading '$'
+ * field names in function arguments.
+ */
+export const captureAiFeedback = internalAction({
+  args: {
+    distinctId: v.string(),
+    traceId: v.optional(v.string()),
+    ratingValue: v.optional(v.number()),
+    feedbackText: v.optional(v.string()),
+    feedbackTags: v.optional(v.array(v.string())),
+    properties: v.optional(v.any()),
+  },
+  handler: async (_ctx, args) => {
+    const posthog = createPostHogClient();
+    const baseProperties: Record<string, unknown> = {
+      ...(args.properties ?? {}),
+      ...(args.traceId ? { $ai_trace_id: args.traceId } : {}),
+    };
+
+    try {
+      if (args.ratingValue !== undefined) {
+        await posthog.captureImmediate({
+          distinctId: args.distinctId,
+          event: "$ai_metric",
+          properties: {
+            ...baseProperties,
+            $ai_metric_name: "user_rating",
+            $ai_metric_value: args.ratingValue,
+          },
+        });
+      }
+
+      if (args.feedbackText) {
+        await posthog.captureImmediate({
+          distinctId: args.distinctId,
+          event: "$ai_feedback",
+          properties: {
+            ...baseProperties,
+            $ai_feedback_text: args.feedbackText,
+            ...(args.feedbackTags && args.feedbackTags.length > 0
+              ? { feedback_tags: args.feedbackTags }
+              : {}),
+          },
+        });
+      }
+    } finally {
+      await posthog.shutdown();
+    }
+  },
+});
+
+/**
  * Identify a user in PostHog and update their person profile.
  * Schedule with ctx.scheduler.runAfter(0, internal.analytics.identify, {...}).
  */

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { getCurrentUser, getOrCreateUser } from "./users";
 import { isDemoUser } from "./demo";
@@ -10,6 +10,20 @@ import { isDemoUser } from "./demo";
 
 /** Maximum length for thread title */
 const MAX_TITLE_LENGTH = 200;
+
+/** Internal lookup for trace/analytics context without public auth checks. */
+export const getPersonaMetadata = internalQuery({
+  args: { threadId: v.id("threads") },
+  handler: async (ctx, args) => {
+    const thread = await ctx.db.get(args.threadId);
+    if (!thread) return null;
+    const persona = await ctx.db.get(thread.personaId);
+    return {
+      personaId: thread.personaId,
+      personaName: persona?.name,
+    };
+  },
+});
 
 // =============================================================================
 // Public Queries

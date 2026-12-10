@@ -49,6 +49,41 @@ export function publicMessage(message: Doc<"messages">) {
 const MAX_MESSAGE_LENGTH = 10_000;
 const DEFAULT_MESSAGE_LIMIT = 50;
 const MAX_MESSAGE_LIMIT = 200;
+const MAX_FEEDBACK_NOTE_LENGTH = 2_000;
+const MAX_FEEDBACK_TAGS = 8;
+const MAX_FEEDBACK_TAG_LENGTH = 60;
+const MAX_POSTHOG_FEEDBACK_TEXT_LENGTH = 1_000;
+
+function sliceUnicode(text: string, maxLength: number): string {
+  return Array.from(text).slice(0, maxLength).join("");
+}
+
+function normalizeFeedbackTags(tags?: string[]): string[] {
+  if (!tags || tags.length === 0) return [];
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of tags) {
+    const trimmed = sliceUnicode(raw.trim(), MAX_FEEDBACK_TAG_LENGTH);
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    unique.push(trimmed);
+    if (unique.length >= MAX_FEEDBACK_TAGS) break;
+  }
+  return unique;
+}
+
+function normalizeFeedbackNote(note?: string): string | undefined {
+  if (!note) return undefined;
+  const trimmed = sliceUnicode(note.trim(), MAX_FEEDBACK_NOTE_LENGTH);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function formatPostHogFeedbackText(tags: string[], note?: string): string {
+  const parts: string[] = [];
+  if (tags.length > 0) parts.push(`[${tags.join(", ")}]`);
+  if (note) parts.push(note);
+  return sliceUnicode(parts.join(" "), MAX_POSTHOG_FEEDBACK_TEXT_LENGTH);
+}
 
 // =============================================================================
 // Public Queries
@@ -375,6 +410,7 @@ export const editLastMessageAndResend = mutation({
       content: "",
       type: "text",
       completedAt: undefined,
+      feedback: undefined,
       metadata: undefined,
     });
     await touchSession(ctx, session);
@@ -517,6 +553,129 @@ export const reportStreamFailure = mutation({
       messageId: args.messageId,
       threadId: message.threadId,
     });
+  },
+});
+
+/**
+ * Save or clear 👍/👎 feedback (with optional tags and free-text note on 👎)
+ * on a completed assistant message, and emit PostHog LLM Analytics events
+ * ($ai_metric / $ai_feedback) linked to the message's traceId.
+ */
+export const setFeedback = mutation({
+  args: {
+    messageId: v.id("messages"),
+    rating: v.union(v.literal("up"), v.literal("down"), v.null()),
+    tags: v.optional(v.array(v.string())),
+    note: v.optional(v.string()),
+    surface: v.optional(v.union(v.literal("web"), v.literal("mobile"))),
+  },
+  handler: async (ctx, args) => {
+    const user = await getOrCreateUser(ctx);
+
+    const message = await ctx.db.get(args.messageId);
+    if (!message) {
+      throw new Error("Message not found");
+    }
+
+    const thread = await ctx.db.get(message.threadId);
+    if (!thread || thread.userId !== user._id) {
+      throw new Error("Not authorized to rate this message");
+    }
+
+    if (message.role !== "assistant") {
+      throw new Error("Feedback is only supported for assistant messages");
+    }
+    if (message.type === "error") {
+      throw new Error("Cannot rate error messages");
+    }
+    if (message.completedAt === undefined) {
+      throw new Error("Cannot rate a message while it is still generating");
+    }
+
+    const previous = message.feedback;
+    const nextRating = args.rating ?? undefined;
+    const nextTags =
+      nextRating === "down" ? normalizeFeedbackTags(args.tags) : [];
+    const nextNote =
+      nextRating === "down" ? normalizeFeedbackNote(args.note) : undefined;
+
+    const nextFeedback = nextRating
+      ? {
+          rating: nextRating,
+          ...(nextTags.length > 0 ? { tags: nextTags } : {}),
+          ...(nextNote !== undefined ? { note: nextNote } : {}),
+          updatedAt: Date.now(),
+        }
+      : undefined;
+
+    await ctx.db.patch(args.messageId, {
+      feedback: nextFeedback,
+    });
+
+    const ratingChanged = previous?.rating !== nextRating;
+    const prevTags = previous?.tags ?? [];
+    const tagsChanged =
+      nextTags.length !== prevTags.length ||
+      nextTags.some((tag, index) => tag !== prevTags[index]);
+    const noteChanged = nextNote !== previous?.note;
+    const hasDetails = nextTags.length > 0 || nextNote !== undefined;
+    const detailsChanged =
+      nextRating === "down" && hasDetails && (tagsChanged || noteChanged);
+
+    if (ratingChanged || detailsChanged) {
+      const [persona, session] = await Promise.all([
+        ctx.db.get(thread.personaId),
+        ctx.db.get(message.sessionId),
+      ]);
+      const sharedProps: Record<string, unknown> = {
+        message_id: message._id,
+        thread_id: message.threadId,
+        session_id: message.sessionId,
+        persona_id: thread.personaId,
+        ...(persona?.name ? { persona_name: persona.name } : {}),
+        ...(message.metadata?.model ? { model: message.metadata.model } : {}),
+        ...(message.metadata?.provider
+          ? { provider: message.metadata.provider }
+          : {}),
+        ...(message.metadata?.usedFallback !== undefined
+          ? { used_fallback: message.metadata.usedFallback }
+          : {}),
+        ...(session?.promptMode ? { prompt_mode: session.promptMode } : {}),
+        ...(session?.promptSnapshot?.personalityVersion
+          ? { voice_prompt_version: session.promptSnapshot.personalityVersion }
+          : {}),
+        ...(session?.promptSnapshot?.productContractVersion
+          ? {
+              product_contract_version:
+                session.promptSnapshot.productContractVersion,
+            }
+          : {}),
+        ...(session?.promptSnapshot?.personaSource
+          ? { persona_prompt_source: session.promptSnapshot.personaSource }
+          : {}),
+        ...(args.surface ? { surface: args.surface } : {}),
+      };
+
+      await ctx.scheduler.runAfter(0, internal.analytics.captureAiFeedback, {
+        distinctId: user._id,
+        traceId: message.metadata?.traceId,
+        ...(ratingChanged
+          ? {
+              ratingValue:
+                nextRating === "up" ? 1 : nextRating === "down" ? -1 : 0,
+            }
+          : {}),
+        ...(detailsChanged
+          ? {
+              feedbackText: formatPostHogFeedbackText(nextTags, nextNote),
+              ...(nextTags.length > 0 ? { feedbackTags: nextTags } : {}),
+            }
+          : {}),
+        properties: sharedProps,
+      });
+    }
+
+    return nextFeedback ?? null;
   },
 });
 
@@ -685,6 +844,7 @@ export const finalizeGeneration = internalMutation({
       latencyMs: v.optional(v.number()),
       finishReason: v.optional(v.string()),
       usedFallback: v.optional(v.boolean()),
+      traceId: v.optional(v.string()),
     }),
     completedAt: v.number(),
   },

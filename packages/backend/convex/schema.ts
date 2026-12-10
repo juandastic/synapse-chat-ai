@@ -158,6 +158,15 @@ export default defineSchema({
     type: v.union(v.literal("text"), v.literal("error")),
     /** undefined while still streaming */
     completedAt: v.optional(v.number()),
+    /** Optional user feedback on completed assistant messages. */
+    feedback: v.optional(
+      v.object({
+        rating: v.union(v.literal("up"), v.literal("down")),
+        tags: v.optional(v.array(v.string())),
+        note: v.optional(v.string()),
+        updatedAt: v.number(),
+      }),
+    ),
     /** Frozen choice for this turn; absent on historical/mobile messages. */
     generationTarget: v.optional(
       v.object({
@@ -217,6 +226,7 @@ export default defineSchema({
         latencyMs: v.optional(v.number()),
         finishReason: v.optional(v.string()),
         usedFallback: v.optional(v.boolean()),
+        traceId: v.optional(v.string()),
         error: v.optional(v.string()),
         errorCode: v.optional(v.string()),
       }),

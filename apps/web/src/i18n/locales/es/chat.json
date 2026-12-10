@@ -57,6 +57,27 @@
     "delete": "Eliminar",
     "attachedImage": "Imagen adjunta"
   },
+  "feedback": {
+    "thumbsUp": "Me gustó",
+    "thumbsDown": "No me ayudó",
+    "removeFeedback": "Quitar valoración",
+    "savedDownHint": "Guardado como 👎 · ¿Qué estuvo mal? (opcional)",
+    "placeholder": "Ej: sonó de plantilla / dio consejos que no pedí...",
+    "skip": "Omitir",
+    "save": "Guardar",
+    "saving": "Guardando...",
+    "savedToast": "Nota guardada. Gracias.",
+    "saveFailed": "No se pudo guardar el feedback. Inténtalo de nuevo.",
+    "addNote": "+ Añadir nota",
+    "editNote": "Editar nota",
+    "close": "Cerrar",
+    "tags": [
+      "Tono inadecuado",
+      "Muy largo o genérico",
+      "Asumió o inventó algo",
+      "Olvidó contexto"
+    ]
+  },
   "memoryPulse": {
     "label": "Tu memoria",
     "memories": "recuerdos",

@@ -148,6 +148,8 @@ http.route({
       compilation?: string;
       cacheName?: string;
       userId: string;
+      personaId?: string;
+      personaName?: string;
       requestId: string;
       compilationMetadata?: CompilationMetadata;
       promptMode: PromptMode;
@@ -190,6 +192,8 @@ http.route({
       compilation,
       cacheName,
       userId,
+      personaId,
+      personaName,
       requestId,
       compilationMetadata,
       promptMode,
@@ -226,6 +230,26 @@ http.route({
     const writer = writable.getWriter();
     const encoder = new TextEncoder();
     const startTime = Date.now();
+    const traceId = crypto.randomUUID();
+    const traceProperties: Record<string, string | number | boolean> = {
+      message_id: assistantMessageId,
+      thread_id: threadId,
+      ...(personaId ? { persona_id: personaId } : {}),
+      ...(personaName ? { persona_name: personaName } : {}),
+      prompt_mode: promptMode,
+      ...(promptFormatVersion
+        ? { prompt_format_version: promptFormatVersion }
+        : {}),
+      ...(productContractVersion
+        ? { product_contract_version: productContractVersion }
+        : {}),
+      ...(voicePromptVersion
+        ? { voice_prompt_version: voicePromptVersion }
+        : {}),
+      ...(personaPromptSource
+        ? { persona_prompt_source: personaPromptSource }
+        : {}),
+    };
 
     const streamData = async () => {
       let content = "";
@@ -266,6 +290,8 @@ http.route({
             stream: true,
             user_id: userId,
             session_id: sessionId,
+            trace_id: traceId,
+            trace_properties: traceProperties,
             ...(compilationMetadata !== undefined && { compilationMetadata }),
           }),
         });
@@ -420,6 +446,7 @@ http.route({
             groundingSources: usage?.grounding_sources,
             latencyMs: totalLatencyMs,
             finishReason,
+            traceId,
           },
           completedAt: Date.now(),
         });
@@ -494,6 +521,10 @@ http.route({
               ),
               thread_id: threadId,
               session_id: sessionId,
+              message_id: assistantMessageId,
+              trace_id: traceId,
+              ...(personaId ? { persona_id: personaId } : {}),
+              ...(personaName ? { persona_name: personaName } : {}),
               prompt_mode: promptMode,
               prompt_format_version: promptFormatVersion,
               product_contract_version: productContractVersion,
@@ -566,6 +597,7 @@ http.route({
               usedFallback,
               latencyMs,
               finishReason: "error",
+              traceId,
             },
             completedAt: Date.now(),
           });

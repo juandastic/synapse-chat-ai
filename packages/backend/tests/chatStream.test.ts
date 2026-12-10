@@ -85,11 +85,21 @@ it("Gemini preserves its Flash fallback and cached-content request", async () =>
     "gemini-3-flash-preview",
   ]);
   expect(result.requests[0].cache_name).toBe("cachedContents/vertex");
+  expect(typeof result.requests[0].trace_id).toBe("string");
+  expect(result.requests[1].trace_id).toBe(result.requests[0].trace_id);
+  expect(result.requests[0].trace_properties).toMatchObject({
+    message_id: result.turn.assistantMessageId,
+    thread_id: result.threadId,
+    persona_id: result.personaId,
+  });
   expect(result.text).toBe("Hello");
   expect(result.message).toMatchObject({
     type: "text",
     content: "Hello",
-    metadata: { usedFallback: true },
+    metadata: {
+      usedFallback: true,
+      traceId: result.requests[0].trace_id,
+    },
   });
 });
 
@@ -119,6 +129,7 @@ it.each([
       ragNodes: 3,
       thoughtsTokens: 42,
       usedFallback: false,
+      traceId: result.requests[0].trace_id,
     });
   },
 );

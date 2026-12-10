@@ -13,18 +13,22 @@ import {
   StyleSheet,
   Pressable,
   Animated,
+  Alert,
   Linking,
   type LayoutChangeEvent,
 } from "react-native";
 import { useTranslation } from "react-i18next";
+import { useMutation } from "convex/react";
+import { api } from "@synapse/backend/api";
 import { impactFeedback } from "../lib/haptics";
 import type { Doc } from "@synapse/backend/dataModel";
 import Markdown from "react-native-markdown-display";
 import type { ASTNode, RenderRules } from "react-native-markdown-display";
-import { MoreHorizontal } from "lucide-react-native";
+import { MoreHorizontal, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 
 import { useColors } from "../contexts/ThemeContext";
+import { captureError } from "../lib/analytics";
 import { formatMessageTime } from "../lib/format";
 import { MessageImage } from "./MessageImage";
 
@@ -93,6 +97,7 @@ interface MessageItemProps {
   isStreaming?: boolean;
   isLast?: boolean;
   onActionsPress?: (message: Doc<"messages">) => void;
+  onFeedbackSheetPress?: (message: Doc<"messages">) => void;
 }
 
 export const MessageItem = memo(function MessageItem({
@@ -100,6 +105,7 @@ export const MessageItem = memo(function MessageItem({
   isStreaming = false,
   isLast = false,
   onActionsPress,
+  onFeedbackSheetPress,
 }: MessageItemProps) {
   const colors = useColors();
   const isUser = message.role === "user";
@@ -107,13 +113,47 @@ export const MessageItem = memo(function MessageItem({
   const isEmpty = message.content === "";
   const hasImages =
     isUser && message.imageKeys !== undefined && message.imageKeys.length > 0;
+  const canRate =
+    !isUser &&
+    !isStreaming &&
+    !isError &&
+    !isEmpty &&
+    message.completedAt !== undefined;
   const { t, i18n } = useTranslation("chat");
+  const setFeedback = useMutation(api.messages.setFeedback);
   const [assistantContentWidth, setAssistantContentWidth] = useState(0);
+  const [isRating, setIsRating] = useState(false);
 
   const handleActionsPress = useCallback(() => {
     impactFeedback("medium");
     onActionsPress?.(message);
   }, [message, onActionsPress]);
+
+  const handleRate = useCallback(
+    async (next: "up" | "down") => {
+      if (isRating) return;
+      const isClearing = message.feedback?.rating === next;
+      impactFeedback("light");
+      setIsRating(true);
+      try {
+        await setFeedback({
+          messageId: message._id,
+          rating: isClearing ? null : next,
+          surface: "mobile",
+        });
+        if (!isClearing && next === "down") {
+          onFeedbackSheetPress?.(message);
+        }
+      } catch (error) {
+        console.error("[MessageItem] Failed to save feedback:", error);
+        captureError(error, { source: "message_feedback_rating" });
+        Alert.alert(t("feedback.saveFailed"));
+      } finally {
+        setIsRating(false);
+      }
+    },
+    [isRating, message, onFeedbackSheetPress, setFeedback, t],
+  );
 
   const handleAssistantContentLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -289,6 +329,23 @@ export const MessageItem = memo(function MessageItem({
         actionsButtonPressed: {
           backgroundColor: colors.accentLight,
         },
+        feedbackButtonActive: {
+          backgroundColor: colors.accentLight,
+        },
+        feedbackNotePill: {
+          paddingHorizontal: 8,
+          paddingVertical: 4,
+          borderRadius: 999,
+          borderWidth: 1,
+          borderColor: colors.rule,
+          backgroundColor: colors.card,
+          marginLeft: 2,
+        },
+        feedbackNotePillText: {
+          fontSize: 11,
+          color: colors.primary,
+          fontWeight: "500",
+        },
         imageGrid: {
           marginBottom: 6,
           gap: 4,
@@ -412,6 +469,84 @@ export const MessageItem = memo(function MessageItem({
           >
             {formatMessageTime(message._creationTime, i18n.language)}
           </Text>
+          {canRate && (
+            <>
+              <Pressable
+                onPress={() => {
+                  void handleRate("up");
+                }}
+                disabled={isRating}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  s.actionsButton,
+                  message.feedback?.rating === "up" && s.feedbackButtonActive,
+                  pressed && s.actionsButtonPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{
+                  selected: message.feedback?.rating === "up",
+                }}
+                accessibilityLabel={
+                  message.feedback?.rating === "up"
+                    ? t("feedback.removeFeedback")
+                    : t("feedback.thumbsUp")
+                }
+              >
+                <ThumbsUp
+                  size={14}
+                  color={
+                    message.feedback?.rating === "up"
+                      ? colors.primary
+                      : colors.inkMuted
+                  }
+                />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  void handleRate("down");
+                }}
+                disabled={isRating}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  s.actionsButton,
+                  message.feedback?.rating === "down" && s.feedbackButtonActive,
+                  pressed && s.actionsButtonPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{
+                  selected: message.feedback?.rating === "down",
+                }}
+                accessibilityLabel={
+                  message.feedback?.rating === "down"
+                    ? t("feedback.removeFeedback")
+                    : t("feedback.thumbsDown")
+                }
+              >
+                <ThumbsDown
+                  size={14}
+                  color={
+                    message.feedback?.rating === "down"
+                      ? colors.primary
+                      : colors.inkMuted
+                  }
+                />
+              </Pressable>
+              {message.feedback?.rating === "down" && onFeedbackSheetPress && (
+                <Pressable
+                  onPress={() => onFeedbackSheetPress(message)}
+                  hitSlop={4}
+                  style={s.feedbackNotePill}
+                  accessibilityRole="button"
+                >
+                  <Text style={s.feedbackNotePillText}>
+                    {message.feedback.note || message.feedback.tags?.length
+                      ? t("feedback.editNote")
+                      : t("feedback.addNote")}
+                  </Text>
+                </Pressable>
+              )}
+            </>
+          )}
           {!isStreaming && onActionsPress && (
             <Pressable
               onPress={handleActionsPress}

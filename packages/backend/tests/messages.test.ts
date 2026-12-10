@@ -1,5 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api, internal, chatFixture } from "./helpers";
+
+const posthogCaptures: Array<Record<string, unknown>> = [];
+
+vi.mock("posthog-node", () => ({
+  PostHog: class {
+    async captureImmediate(payload: Record<string, unknown>) {
+      posthogCaptures.push(payload);
+    }
+    async shutdown() {}
+  },
+}));
 
 describe("message lifecycle", () => {
   it("creates a trimmed user turn and assistant placeholder, and reuses its active session", async () => {
@@ -97,6 +108,7 @@ describe("message lifecycle", () => {
         model: "qwen/qwen3.8-27b",
         provider: "openrouter",
         cost: 0.1,
+        traceId: "trace-secret-123",
         ragEnabled: true,
         ragNodes: 2,
         groundingUsed: true,
@@ -111,6 +123,7 @@ describe("message lifecycle", () => {
     expect(metadata).not.toHaveProperty("model");
     expect(metadata).not.toHaveProperty("provider");
     expect(metadata).not.toHaveProperty("cost");
+    expect(metadata).not.toHaveProperty("traceId");
     expect(metadata).toMatchObject({
       ragNodes: 2,
       groundingSources: [{ title: "Source" }],
@@ -130,6 +143,11 @@ describe("message lifecycle", () => {
       }),
     ).rejects.toThrow(/still generating/);
     await f.finish(turn.assistantMessageId);
+    await f.owner.mutation(api.messages.setFeedback, {
+      messageId: turn.assistantMessageId,
+      rating: "down",
+      note: "Too generic",
+    });
     const edited = await f.owner.mutation(
       api.messages.editLastMessageAndResend,
       { messageId: turn.userMessageId, content: " edited " },
@@ -141,6 +159,7 @@ describe("message lifecycle", () => {
     const reply = await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId));
     expect(reply).toMatchObject({ content: "", type: "text" });
     expect(reply?.completedAt).toBeUndefined();
+    expect(reply?.feedback).toBeUndefined();
     expect(reply?.metadata).toBeUndefined();
     expect(
       await f.t.run((ctx) => ctx.db.query("messages").collect()),
@@ -337,5 +356,178 @@ describe("ownership boundaries", () => {
     await expect(
       f.t.query(internal.messages.getGenerationTarget, args),
     ).rejects.toThrow(/Invalid/);
+  });
+});
+
+describe("message feedback", () => {
+  it("persists thumbs up/down, optional tags and note, and emits PostHog trace events", async () => {
+    vi.useFakeTimers();
+    try {
+      posthogCaptures.length = 0;
+      const f = await chatFixture({ chatModel: "gemini-4-hydrogen" });
+      const turn = await f.send("Necesito consejo");
+      await f.t.mutation(internal.messages.finalizeGeneration, {
+        id: turn.assistantMessageId,
+        content: "Respuesta de prueba",
+        completedAt: Date.now(),
+        metadata: {
+          model: "gemini-4-hydrogen",
+          provider: "vertex",
+          traceId: "trace-fb-1",
+          usedFallback: false,
+        },
+      });
+
+      const flushAnalytics = async () => {
+        vi.advanceTimersByTime(0);
+        await f.t.finishInProgressScheduledFunctions();
+      };
+
+      // Flush thread creation analytics before measuring feedback captures
+      await flushAnalytics();
+      posthogCaptures.length = 0;
+
+      // 1. Thumbs down (immediate vote without note)
+      const down = await f.owner.mutation(api.messages.setFeedback, {
+        messageId: turn.assistantMessageId,
+        rating: "down",
+        surface: "web",
+      });
+      expect(down).toMatchObject({ rating: "down" });
+      await flushAnalytics();
+      expect(posthogCaptures).toHaveLength(1);
+      expect(posthogCaptures[0]).toMatchObject({
+        distinctId: f.userId,
+        event: "$ai_metric",
+        properties: {
+          $ai_trace_id: "trace-fb-1",
+          $ai_metric_name: "user_rating",
+          $ai_metric_value: -1,
+          model: "gemini-4-hydrogen",
+          provider: "vertex",
+          surface: "web",
+        },
+      });
+
+      // 2. Add optional tags + note (emits $ai_feedback without re-emitting $ai_metric)
+      const annotated = await f.owner.mutation(api.messages.setFeedback, {
+        messageId: turn.assistantMessageId,
+        rating: "down",
+        tags: [" Tono inadecuado ", "Tono inadecuado", ""],
+        note: "  Sonó muy de plantilla  ",
+        surface: "web",
+      });
+      expect(annotated).toMatchObject({
+        rating: "down",
+        tags: ["Tono inadecuado"],
+        note: "Sonó muy de plantilla",
+      });
+      await flushAnalytics();
+      expect(posthogCaptures).toHaveLength(2);
+      expect(posthogCaptures[1]).toMatchObject({
+        distinctId: f.userId,
+        event: "$ai_feedback",
+        properties: {
+          $ai_trace_id: "trace-fb-1",
+          $ai_feedback_text: "[Tono inadecuado] Sonó muy de plantilla",
+          feedback_tags: ["Tono inadecuado"],
+        },
+      });
+
+      // Visible on public messages.list while traceId stays hidden
+      const visible = (
+        await f.owner.query(api.messages.list, { threadId: f.threadId })
+      )[1];
+      expect(visible.feedback).toMatchObject({
+        rating: "down",
+        tags: ["Tono inadecuado"],
+        note: "Sonó muy de plantilla",
+      });
+      expect(
+        "metadata" in visible ? visible.metadata : undefined,
+      ).not.toHaveProperty("traceId");
+
+      // 3. Switch to thumbs up (clears tags/note, emits $ai_metric = 1)
+      const up = await f.owner.mutation(api.messages.setFeedback, {
+        messageId: turn.assistantMessageId,
+        rating: "up",
+        tags: ["should be ignored"],
+        note: "should be ignored",
+        surface: "mobile",
+      });
+      expect(up).toMatchObject({ rating: "up" });
+      expect(up?.tags).toBeUndefined();
+      expect(up?.note).toBeUndefined();
+      await flushAnalytics();
+      expect(posthogCaptures).toHaveLength(3);
+      expect(posthogCaptures[2]).toMatchObject({
+        event: "$ai_metric",
+        properties: {
+          $ai_trace_id: "trace-fb-1",
+          $ai_metric_value: 1,
+          surface: "mobile",
+        },
+      });
+
+      // 4. Clear rating (emits $ai_metric = 0)
+      const cleared = await f.owner.mutation(api.messages.setFeedback, {
+        messageId: turn.assistantMessageId,
+        rating: null,
+        surface: "mobile",
+      });
+      expect(cleared).toBeNull();
+      await flushAnalytics();
+      expect(posthogCaptures).toHaveLength(4);
+      expect(posthogCaptures[3]).toMatchObject({
+        event: "$ai_metric",
+        properties: { $ai_metric_value: 0 },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects feedback from strangers and on user, streaming, or error messages", async () => {
+    const f = await chatFixture();
+    const turn = await f.send("Hola");
+
+    // Still streaming
+    await expect(
+      f.owner.mutation(api.messages.setFeedback, {
+        messageId: turn.assistantMessageId,
+        rating: "up",
+      }),
+    ).rejects.toThrow(/generating/);
+
+    // User message
+    await expect(
+      f.owner.mutation(api.messages.setFeedback, {
+        messageId: turn.userMessageId,
+        rating: "up",
+      }),
+    ).rejects.toThrow(/assistant/);
+
+    // Error message
+    await f.t.mutation(internal.messages.markAsError, {
+      id: turn.assistantMessageId,
+      errorMessage: "Failed",
+      completedAt: Date.now(),
+    });
+    await expect(
+      f.owner.mutation(api.messages.setFeedback, {
+        messageId: turn.assistantMessageId,
+        rating: "down",
+      }),
+    ).rejects.toThrow(/error/);
+
+    // Foreign user on a completed valid message
+    const valid = await f.send("Segunda");
+    await f.finish(valid.assistantMessageId);
+    await expect(
+      f.stranger.mutation(api.messages.setFeedback, {
+        messageId: valid.assistantMessageId,
+        rating: "down",
+      }),
+    ).rejects.toThrow(/Not authorized/);
   });
 });

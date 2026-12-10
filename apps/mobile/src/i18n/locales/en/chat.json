@@ -93,6 +93,26 @@
     "cancel": "Cancel",
     "attachedImage": "Attached image"
   },
+  "feedback": {
+    "thumbsUp": "Helpful",
+    "thumbsDown": "Not helpful",
+    "removeFeedback": "Remove rating",
+    "sheetTitle": "What felt off?",
+    "optionalBadge": "Optional · already marked 👎",
+    "placeholder": "Tell us briefly (optional)...",
+    "save": "Save details",
+    "saving": "Saving...",
+    "keepDownOnly": "Keep 👎 only",
+    "saveFailed": "Couldn't save feedback. Try again.",
+    "addNote": "+ Add note",
+    "editNote": "Edit note",
+    "tags": [
+      "Tone felt off",
+      "Too long or generic",
+      "Assumed or made up facts",
+      "Forgot context"
+    ]
+  },
   "memoryPulse": {
     "label": "Your memory",
     "memories": "memories",

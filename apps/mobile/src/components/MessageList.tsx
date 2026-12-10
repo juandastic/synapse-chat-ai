@@ -18,6 +18,7 @@ import { useColors } from "../contexts/ThemeContext";
 import { useChatContext } from "../contexts/useChatContext";
 import { MessageItem } from "./MessageItem";
 import { MessageActions } from "./MessageActions";
+import { FeedbackSheet } from "./FeedbackSheet";
 import { SessionDivider } from "./SessionDivider";
 import { PersonaIcon } from "./PersonaIcon";
 
@@ -47,7 +48,18 @@ export function MessageList({ personaIcon, personaName }: MessageListProps) {
   const bottomSheetRef = useRef<BottomSheetModal>(null);
   const [selectedMessage, setSelectedMessage] =
     useState<Doc<"messages"> | null>(null);
+  const [feedbackMessageId, setFeedbackMessageId] = useState<
+    Doc<"messages">["_id"] | null
+  >(null);
   const snapPoints = useMemo(() => ["35%"], []);
+
+  const feedbackMessage = useMemo(
+    () =>
+      feedbackMessageId
+        ? (messages?.find((item) => item._id === feedbackMessageId) ?? null)
+        : null,
+    [feedbackMessageId, messages],
+  );
 
   // Scroll-to-bottom button state
   const [showScrollButton, setShowScrollButton] = useState(false);
@@ -112,6 +124,14 @@ export function MessageList({ personaIcon, personaName }: MessageListProps) {
     setSelectedMessage(null);
   }, []);
 
+  const handleOpenFeedbackSheet = useCallback((message: Doc<"messages">) => {
+    setFeedbackMessageId(message._id);
+  }, []);
+
+  const handleCloseFeedbackSheet = useCallback(() => {
+    setFeedbackMessageId(null);
+  }, []);
+
   // Build list items with session dividers, reversed for inverted FlatList
   const listItems = useMemo((): ListItem[] => {
     if (!messages || messages.length === 0) return [];
@@ -151,10 +171,11 @@ export function MessageList({ personaIcon, personaName }: MessageListProps) {
           isStreaming={item.isStreaming}
           isLast={item.isLast}
           onActionsPress={handleMessageLongPress}
+          onFeedbackSheetPress={handleOpenFeedbackSheet}
         />
       );
     },
-    [handleMessageLongPress],
+    [handleMessageLongPress, handleOpenFeedbackSheet],
   );
 
   const keyExtractor = useCallback((item: ListItem) => {
@@ -318,6 +339,11 @@ export function MessageList({ personaIcon, personaName }: MessageListProps) {
           )}
         </BottomSheetView>
       </BottomSheetModal>
+
+      <FeedbackSheet
+        message={feedbackMessage}
+        onClose={handleCloseFeedbackSheet}
+      />
     </>
   );
 }

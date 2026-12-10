@@ -10,6 +10,10 @@ import { secureRehypePlugin } from "@/lib/markdown-security";
 import { useChatContext } from "@/contexts/useChatContext";
 import { useStreamResponse } from "@/hooks/useStreamResponse";
 import { useTranslation } from "react-i18next";
+import {
+  MessageFeedbackButtons,
+  MessageFeedbackPanel,
+} from "./MessageFeedback";
 
 interface MessageItemProps {
   message: Doc<"messages">;
@@ -28,8 +32,25 @@ export const MessageItem = memo(function MessageItem({
   const prevContentRef = useRef(message.content);
   const isContentChanging = message.content !== prevContentRef.current;
   const { t, i18n } = useTranslation("chat");
+  const [feedbackPanelOpen, setFeedbackPanelOpen] = useState(false);
   const hasImages =
     isUser && message.imageKeys !== undefined && message.imageKeys.length > 0;
+  const canRate =
+    !isUser &&
+    !isError &&
+    !isStreaming &&
+    !isEmpty &&
+    message.completedAt !== undefined;
+  const keepFooterVisible =
+    canRate && (isLast || Boolean(message.feedback) || feedbackPanelOpen);
+
+  const handleOpenFeedbackPanel = useCallback(() => {
+    setFeedbackPanelOpen(true);
+  }, []);
+
+  const handleCloseFeedbackPanel = useCallback(() => {
+    setFeedbackPanelOpen(false);
+  }, []);
 
   useEffect(() => {
     prevContentRef.current = message.content;
@@ -48,128 +69,152 @@ export const MessageItem = memo(function MessageItem({
         isUser ? "justify-end" : "justify-start",
       )}
     >
-      <div
-        className={cn(
-          "relative max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[75%]",
-          isUser
-            ? "bg-primary text-primary-foreground"
-            : isError
-              ? "bg-destructive/10 text-destructive"
-              : "bg-card text-card-foreground shadow-sm",
-        )}
-      >
-        {hasImages && (
-          <div
-            className={cn(
-              "mb-2 grid gap-1.5",
-              message.imageKeys!.length === 1 ? "grid-cols-1" : "grid-cols-2",
-            )}
-          >
-            {message.imageKeys!.map((key) => (
-              <MessageImage key={key} imageKey={key} />
-            ))}
-          </div>
-        )}
-
-        {isEmpty && isStreaming ? (
-          <div className="flex items-center gap-1.5">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-current opacity-60" />
-            <span
-              className="h-2 w-2 animate-pulse rounded-full bg-current opacity-60"
-              style={{ animationDelay: "0.2s" }}
-            />
-            <span
-              className="h-2 w-2 animate-pulse rounded-full bg-current opacity-60"
-              style={{ animationDelay: "0.4s" }}
-            />
-          </div>
-        ) : isEmpty && hasImages ? null : isUser ? (
-          <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
-            {message.content}
-          </div>
-        ) : (
-          <div className="prose prose-sm max-w-none dark:prose-invert prose-headings:font-display prose-p:text-[15px] prose-p:leading-relaxed prose-p:break-words prose-a:text-primary prose-a:no-underline hover:prose-a:underline prose-code:text-[14px] prose-pre:bg-muted prose-pre:border prose-pre:border-border">
-            <Streamdown
-              rehypePlugins={[defaultRehypePlugins.raw, secureRehypePlugin]}
-              isAnimating={isActivelyStreaming}
+      <div className="max-w-[85%] sm:max-w-[75%]">
+        <div
+          className={cn(
+            "relative rounded-2xl px-4 py-3",
+            isUser
+              ? "bg-primary text-primary-foreground"
+              : isError
+                ? "bg-destructive/10 text-destructive"
+                : "bg-card text-card-foreground shadow-sm",
+          )}
+        >
+          {hasImages && (
+            <div
+              className={cn(
+                "mb-2 grid gap-1.5",
+                message.imageKeys!.length === 1 ? "grid-cols-1" : "grid-cols-2",
+              )}
             >
-              {message.content || ""}
-            </Streamdown>
-          </div>
-        )}
-
-        {!isUser &&
-          !isStreaming &&
-          !isError &&
-          message.metadata?.groundingSearchEntryPoint && (
-            <GoogleSearchSuggestions
-              renderedContent={message.metadata.groundingSearchEntryPoint}
-            />
+              {message.imageKeys!.map((key) => (
+                <MessageImage key={key} imageKey={key} />
+              ))}
+            </div>
           )}
 
-        {!isUser &&
-          !isStreaming &&
-          !isError &&
-          message.metadata?.groundingUsed &&
-          message.metadata.groundingSources &&
-          message.metadata.groundingSources.length > 0 && (
-            <GroundingSources sources={message.metadata.groundingSources} />
-          )}
-
-        {isError && (
-          <div className="mt-2 flex items-center gap-1.5 text-xs opacity-70">
-            <svg
-              className="h-3.5 w-3.5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+          {isEmpty && isStreaming ? (
+            <div className="flex items-center gap-1.5">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-current opacity-60" />
+              <span
+                className="h-2 w-2 animate-pulse rounded-full bg-current opacity-60"
+                style={{ animationDelay: "0.2s" }}
               />
-            </svg>
-            <span>{t("messageItem.error")}</span>
-          </div>
-        )}
+              <span
+                className="h-2 w-2 animate-pulse rounded-full bg-current opacity-60"
+                style={{ animationDelay: "0.4s" }}
+              />
+            </div>
+          ) : isEmpty && hasImages ? null : isUser ? (
+            <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+              {message.content}
+            </div>
+          ) : (
+            <div className="prose prose-sm max-w-none dark:prose-invert prose-headings:font-display prose-p:text-[15px] prose-p:leading-relaxed prose-p:break-words prose-a:text-primary prose-a:no-underline hover:prose-a:underline prose-code:text-[14px] prose-pre:bg-muted prose-pre:border prose-pre:border-border">
+              <Streamdown
+                rehypePlugins={[defaultRehypePlugins.raw, secureRehypePlugin]}
+                isAnimating={isActivelyStreaming}
+              >
+                {message.content || ""}
+              </Streamdown>
+            </div>
+          )}
 
-        {/* RAG recall badge — only on last assistant message */}
-        {isLast && !isUser && message.metadata?.ragEnabled && (
-          <RagBadge
-            count={
-              (message.metadata.ragNodes ?? 0) +
-              (message.metadata.ragEdges ?? 0)
-            }
-          />
-        )}
+          {!isUser &&
+            !isStreaming &&
+            !isError &&
+            message.metadata?.groundingSearchEntryPoint && (
+              <GoogleSearchSuggestions
+                renderedContent={message.metadata.groundingSearchEntryPoint}
+              />
+            )}
 
-        {(!isEmpty || hasImages) && (
-          <div
-            className={cn(
-              "mt-1.5 flex items-center gap-2 text-[11px] leading-none opacity-0 transition-opacity group-hover:opacity-60",
-              isUser ? "text-primary-foreground/60" : "text-muted-foreground",
+          {!isUser &&
+            !isStreaming &&
+            !isError &&
+            message.metadata?.groundingUsed &&
+            message.metadata.groundingSources &&
+            message.metadata.groundingSources.length > 0 && (
+              <GroundingSources sources={message.metadata.groundingSources} />
             )}
-          >
-            <span>
-              {formatMessageTime(message._creationTime, i18n.language)}
-            </span>
-            {!isEmpty && (
-              <CopyButton content={message.content} isUserMessage={isUser} />
-            )}
-            {isUser && <RetryMessageButton userMessageId={message._id} />}
-            {!isUser && !isError && (
-              <ReportMessageButton
+
+          {isError && (
+            <div className="mt-2 flex items-center gap-1.5 text-xs opacity-70">
+              <svg
+                className="h-3.5 w-3.5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                />
+              </svg>
+              <span>{t("messageItem.error")}</span>
+            </div>
+          )}
+
+          {/* RAG recall badge — only on last assistant message */}
+          {isLast && !isUser && message.metadata?.ragEnabled && (
+            <RagBadge
+              count={
+                (message.metadata.ragNodes ?? 0) +
+                (message.metadata.ragEdges ?? 0)
+              }
+            />
+          )}
+
+          {(!isEmpty || hasImages) && (
+            <div
+              className={cn(
+                "mt-1.5 flex flex-wrap items-center gap-2 text-[11px] leading-none transition-opacity focus-within:opacity-80",
+                keepFooterVisible
+                  ? "opacity-75"
+                  : "opacity-0 group-hover:opacity-60",
+                isUser ? "text-primary-foreground/60" : "text-muted-foreground",
+              )}
+            >
+              <span>
+                {formatMessageTime(message._creationTime, i18n.language)}
+              </span>
+              {canRate && (
+                <MessageFeedbackButtons
+                  messageId={message._id}
+                  feedback={message.feedback}
+                  isPanelOpen={feedbackPanelOpen}
+                  onOpenPanel={handleOpenFeedbackPanel}
+                  onClosePanel={handleCloseFeedbackPanel}
+                />
+              )}
+              {!isEmpty && (
+                <CopyButton content={message.content} isUserMessage={isUser} />
+              )}
+              {isUser && <RetryMessageButton userMessageId={message._id} />}
+              {!isUser && !isError && (
+                <ReportMessageButton
+                  messageId={message._id}
+                  threadId={message.threadId}
+                />
+              )}
+              <DeleteMessageButton
                 messageId={message._id}
-                threadId={message.threadId}
+                isUserMessage={isUser}
               />
-            )}
-            <DeleteMessageButton
-              messageId={message._id}
-              isUserMessage={isUser}
-            />
-          </div>
+            </div>
+          )}
+        </div>
+
+        {canRate && feedbackPanelOpen && (
+          <MessageFeedbackPanel
+            key={message._id}
+            messageId={message._id}
+            initialTags={message.feedback?.tags}
+            initialNote={message.feedback?.note}
+            onClose={handleCloseFeedbackPanel}
+          />
         )}
       </div>
     </div>
