@@ -459,9 +459,9 @@ export function ChatInput() {
                 disabled={isDisabled}
                 className="h-9 max-w-[210px] rounded-lg border-0 bg-transparent px-2 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                {selectedModelId === DEFAULT_CHAT_MODEL.id && (
-                  <option value={DEFAULT_CHAT_MODEL.id} disabled>
-                    {DEFAULT_CHAT_MODEL.name}
+                {!CHAT_MODELS.some((model) => model.id === selectedModelId) && (
+                  <option value={selectedModel.id} disabled>
+                    {selectedModel.name}
                   </option>
                 )}
                 {CHAT_MODELS.filter((model) => model.provider === "vertex").map(

@@ -887,11 +887,11 @@ Synapse uses a **hybrid approach** to inject user knowledge into the AI's contex
 ## User-level chat model configuration
 
 Convex's `users.chatModel` assigns the model for new turns across web and mobile.
-The selector offers Gemini 4 Argon (`gemini-4-argon`) through Vertex.
-Argon uses its default reasoning configuration.
-Existing Gemini 3.1 assignments and users without an explicit assignment keep
-`gemini-3.1-pro-preview` until they select another model. Stored Hydrogen
-assignments and selections from older clients use Argon for new turns.
+The selector offers Gemini 4 Hydrogen (`gemini-4-hydrogen`) through Google
+(AI Studio primary / Vertex fallback) using medium reasoning. Users without an
+explicit assignment default to `gemini-4-hydrogen`. Stored Argon assignments and
+selections from older clients resolve to Hydrogen for new turns; explicit
+`gemini-3.1-pro-preview` assignments remain supported until changed.
 Existing turns, retries and edits keep their original model. Released clients
 keep their existing catalog until the web/mobile app is updated.
 The active catalog also offers GPT-6.1 Sol, Claude Sonnet 5.5, Qwen3.8 27B,

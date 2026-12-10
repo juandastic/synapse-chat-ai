@@ -7,16 +7,16 @@ import {
 import { api, internal, chatFixture } from "./helpers";
 
 describe("model assignment and blind evaluation", () => {
-  it("defaults historical turns to Gemini and rejects unapproved IDs", () => {
+  it("defaults to Gemini 4 Hydrogen, retires Argon, and rejects unapproved IDs", () => {
     expect(getChatModel()).toEqual(DEFAULT_CHAT_MODEL);
-    expect(getChatModel().id).toBe("gemini-3.1-pro-preview");
+    expect(getChatModel().id).toBe("gemini-4-hydrogen");
     expect(CHAT_MODELS.map((model) => model.id)).not.toContain(
-      "gemini-4-hydrogen",
+      "gemini-4-argon",
     );
-    expect(getChatModel("gemini-4-hydrogen").id).toBe("gemini-4-argon");
-    expect(getChatModel("gemini-4-argon")).toMatchObject({
+    expect(getChatModel("gemini-4-argon").id).toBe("gemini-4-hydrogen");
+    expect(getChatModel("gemini-4-hydrogen")).toMatchObject({
       provider: "vertex",
-      reasoning: "default",
+      reasoning: "medium",
       images: true,
     });
     expect(CHAT_MODELS.map((model) => model.id)).not.toContain(
@@ -35,12 +35,14 @@ describe("model assignment and blind evaluation", () => {
   });
 
   it.each([
-    ["gemini-4-hydrogen", false],
-    ["gemini-4-hydrogen", true],
+    [undefined, false],
+    [undefined, true],
     ["gemini-4-argon", false],
     ["gemini-4-argon", true],
+    ["gemini-4-hydrogen", false],
+    ["gemini-4-hydrogen", true],
   ] as const)(
-    "uses Argon on new turns for stored %s with selector visibility %s",
+    "uses Hydrogen on new turns for stored %s with selector visibility %s",
     async (chatModel, modelSelectorEnabled) => {
       const f = await chatFixture({
         chatModel,
@@ -48,13 +50,13 @@ describe("model assignment and blind evaluation", () => {
       });
       expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
         modelSelectorEnabled,
-        model: modelSelectorEnabled ? "gemini-4-argon" : null,
+        model: modelSelectorEnabled ? "gemini-4-hydrogen" : null,
       });
       const turn = await f.send();
       expect(
         (await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId)))
           ?.generationTarget,
-      ).toEqual({ provider: "vertex", model: "gemini-4-argon" });
+      ).toEqual({ provider: "vertex", model: "gemini-4-hydrogen" });
     },
   );
 
@@ -99,17 +101,17 @@ describe("model assignment and blind evaluation", () => {
     {
       model: "gemini-3.1-pro-preview",
       provider: "vertex" as const,
-      assignment: "gemini-4-argon" as const,
+      assignment: "gemini-4-hydrogen" as const,
     },
     {
       model: "gemini-4-hydrogen",
       provider: "vertex" as const,
-      assignment: "gemini-4-argon" as const,
+      assignment: "gemini-4-hydrogen" as const,
     },
     {
       model: "gemini-4-argon",
       provider: "vertex" as const,
-      assignment: "gemini-4-argon" as const,
+      assignment: "gemini-4-hydrogen" as const,
     },
   ])(
     "preserves $model on existing turns, retries and edits after the catalog changes",
@@ -245,13 +247,13 @@ describe("model assignment and blind evaluation", () => {
         ?.generationTarget?.model,
     ).toBe("gemini-3.1-pro-preview");
     await f.finish(previous.assistantMessageId);
-    // An old mobile bundle can still send Hydrogen before it is updated.
+    // An old mobile bundle can still send Argon before it is updated.
     await f.owner.mutation(api.users.setChatModel, {
-      model: "gemini-4-hydrogen",
+      model: "gemini-4-argon",
     });
     expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
       modelSelectorEnabled: true,
-      model: "gemini-4-argon",
+      model: "gemini-4-hydrogen",
     });
     await expect(
       f.owner.mutation(api.users.setChatModel, { model: "openrouter/auto" }),
@@ -261,12 +263,12 @@ describe("model assignment and blind evaluation", () => {
       modelSelectorEnabled: false,
     });
     expect((await f.t.run((ctx) => ctx.db.get(f.userId)))?.chatModel).toBe(
-      "gemini-4-argon",
+      "gemini-4-hydrogen",
     );
     const turn = await f.send("What is in this photo?", ["photo.png"]);
     expect(
       (await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId)))
         ?.generationTarget?.model,
-    ).toBe("gemini-4-argon");
+    ).toBe("gemini-4-hydrogen");
   });
 });

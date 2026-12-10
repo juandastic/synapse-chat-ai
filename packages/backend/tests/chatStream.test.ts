@@ -10,7 +10,7 @@ vi.mock("posthog-node", () => ({
 }));
 
 async function runStream(
-  model: "gemini-3.1-pro-preview" | "gemini-4-argon" | "openai/gpt-6.1-sol",
+  model: "gemini-3.1-pro-preview" | "gemini-4-hydrogen" | "openai/gpt-6.1-sol",
   responses: Array<string | Uint8Array[]>,
 ) {
   vi.stubEnv("SYNAPSE_CORTEX_API_SECRET", "test-secret");
@@ -95,7 +95,7 @@ it("Gemini preserves its Flash fallback and cached-content request", async () =>
 
 it.each([
   { model: "openai/gpt-6.1-sol" as const, provider: "openrouter" },
-  { model: "gemini-4-argon" as const, provider: "vertex" },
+  { model: "gemini-4-hydrogen" as const, provider: "vertex" },
 ])(
   "$model output persists its model, provider, cost and RAG usage",
   async ({ model, provider }) => {

@@ -1,10 +1,10 @@
 /** Assignable chat choices. Google and memory processing keep their Vertex clients. */
 export const CHAT_MODELS = [
   {
-    id: "gemini-4-argon",
-    name: "Gemini 4 Argon",
+    id: "gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
     provider: "vertex",
-    reasoning: "default",
+    reasoning: "medium",
     images: true,
   },
   {
@@ -37,14 +37,8 @@ export const CHAT_MODELS = [
   },
 ] as const;
 
-/** Keep users without an explicit assignment on their existing Gemini version. */
-export const DEFAULT_CHAT_MODEL = {
-  id: "gemini-3.1-pro-preview",
-  name: "Gemini 3.1 Pro",
-  provider: "vertex",
-  reasoning: "default",
-  images: true,
-} as const;
+/** Default chat model for users without an explicit assignment. */
+export const DEFAULT_CHAT_MODEL = CHAT_MODELS[0];
 
 /** Models retained for stored assignments and historical generation targets. */
 export const LEGACY_CHAT_MODELS = [
@@ -56,21 +50,29 @@ export const LEGACY_CHAT_MODELS = [
     images: true,
   },
   {
-    id: "gemini-4-hydrogen",
-    name: "Gemini 4 Hydrogen",
+    id: "gemini-4-argon",
+    name: "Gemini 4 Argon",
     provider: "vertex",
-    reasoning: "medium",
+    reasoning: "default",
     images: true,
   },
-  DEFAULT_CHAT_MODEL,
+  {
+    id: "gemini-3.1-pro-preview",
+    name: "Gemini 3.1 Pro",
+    provider: "vertex",
+    reasoning: "default",
+    images: true,
+  },
 ] as const;
 
 export function getChatModel(id: string = DEFAULT_CHAT_MODEL.id) {
-  // Older clients can still submit Hydrogen before they receive the updated catalog.
-  const selectedId = id === "gemini-4-hydrogen" ? "gemini-4-argon" : id;
+  // Older clients or stored assignments can still reference retired Argon.
+  const selectedId = id === "gemini-4-argon" ? "gemini-4-hydrogen" : id;
   const model =
     CHAT_MODELS.find((entry) => entry.id === selectedId) ??
-    (selectedId === DEFAULT_CHAT_MODEL.id ? DEFAULT_CHAT_MODEL : undefined);
+    (selectedId === "gemini-3.1-pro-preview"
+      ? LEGACY_CHAT_MODELS[2]
+      : undefined);
   if (!model) throw new Error("Unsupported chat model");
   return model;
 }
