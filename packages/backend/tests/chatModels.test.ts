@@ -51,6 +51,10 @@ describe("model assignment and blind evaluation", () => {
       expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
         modelSelectorEnabled,
         model: modelSelectorEnabled ? "gemini-4-hydrogen" : null,
+        selectedModel: modelSelectorEnabled
+          ? getChatModel("gemini-4-hydrogen")
+          : null,
+        models: modelSelectorEnabled ? [...CHAT_MODELS] : [],
       });
       const turn = await f.send();
       expect(
@@ -70,6 +74,10 @@ describe("model assignment and blind evaluation", () => {
       expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
         modelSelectorEnabled,
         model: modelSelectorEnabled ? "qwen/qwen3.8-27b" : null,
+        selectedModel: modelSelectorEnabled
+          ? getChatModel("qwen/qwen3.8-27b")
+          : null,
+        models: modelSelectorEnabled ? [...CHAT_MODELS] : [],
       });
       const turn = await f.send("Describe this photo", ["photo.png"]);
       expect(
@@ -212,6 +220,8 @@ describe("model assignment and blind evaluation", () => {
     expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
       modelSelectorEnabled: false,
       model: null,
+      selectedModel: null,
+      models: [],
     });
     await expect(
       f.owner.mutation(api.users.setChatModel, { model: "openai/gpt-6.1-sol" }),
@@ -240,6 +250,8 @@ describe("model assignment and blind evaluation", () => {
     expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
       modelSelectorEnabled: true,
       model: "gemini-3.1-pro-preview",
+      selectedModel: getChatModel("gemini-3.1-pro-preview"),
+      models: [...CHAT_MODELS],
     });
     const previous = await f.send();
     expect(
@@ -254,6 +266,8 @@ describe("model assignment and blind evaluation", () => {
     expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
       modelSelectorEnabled: true,
       model: "gemini-4-hydrogen",
+      selectedModel: getChatModel("gemini-4-hydrogen"),
+      models: [...CHAT_MODELS],
     });
     await expect(
       f.owner.mutation(api.users.setChatModel, { model: "openrouter/auto" }),

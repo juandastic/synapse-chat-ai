@@ -11,12 +11,18 @@ import {
 import { Check, ChevronDown, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CHAT_MODELS, DEFAULT_CHAT_MODEL } from "@synapse/backend/chatModels";
+import {
+  CHAT_MODELS,
+  DEFAULT_CHAT_MODEL,
+  type ChatModelOption,
+} from "@synapse/backend/chatModels";
 import { useColors } from "../contexts/ThemeContext";
 import { SlideUpModal } from "./SlideUpModal";
 
 interface ChatModelSelectorProps {
   modelId: string;
+  models?: readonly ChatModelOption[];
+  selectedModel?: ChatModelOption | null;
   onSelect: (modelId: string) => void;
   hasImages: boolean;
   capabilitiesLoading: boolean;
@@ -25,6 +31,8 @@ interface ChatModelSelectorProps {
 
 export function ChatModelSelector({
   modelId,
+  models = CHAT_MODELS,
+  selectedModel,
   onSelect,
   hasImages,
   capabilitiesLoading,
@@ -36,7 +44,10 @@ export function ChatModelSelector({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const selected =
-    CHAT_MODELS.find((model) => model.id === modelId) ?? DEFAULT_CHAT_MODEL;
+    selectedModel ??
+    models.find((model) => model.id === modelId) ??
+    models[0] ??
+    DEFAULT_CHAT_MODEL;
   const close = () => setVisible(false);
   useEffect(() => {
     if (disabled) setVisible(false);
@@ -153,14 +164,21 @@ export function ChatModelSelector({
           </View>
           <Text style={s.description}>{t("chatInput.modelContextHint")}</Text>
           <ScrollView style={s.list}>
-            {CHAT_MODELS.map((model) => {
+            {models.map((model) => {
               const unavailable =
                 !model.images && (hasImages || capabilitiesLoading);
               const isSelected = selected.id === model.id;
+              const reasoningLabel =
+                model.reasoning === "high"
+                  ? t("chatInput.reasoningHigh")
+                  : model.reasoning === "thinking"
+                    ? t("chatInput.reasoningThinking")
+                    : model.reasoning.charAt(0).toUpperCase() +
+                      model.reasoning.slice(1);
               const detail =
                 model.provider === "vertex"
                   ? "Google"
-                  : `OpenRouter · ${t(model.reasoning === "high" ? "chatInput.reasoningHigh" : "chatInput.reasoningThinking")}`;
+                  : `OpenRouter · ${reasoningLabel}`;
               return (
                 <Pressable
                   key={model.id}

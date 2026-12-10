@@ -9,7 +9,12 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc } from "./_generated/dataModel";
-import { getAssignedChatModel, getChatModel } from "./chatModels";
+import {
+  CHAT_MODELS,
+  getAssignedChatModel,
+  getChatModel,
+  type ChatModelOption,
+} from "./chatModels";
 
 function publicUser(user: Doc<"users"> | null) {
   if (!user) return null;
@@ -167,17 +172,25 @@ export const me = query({
   },
 });
 
-/** Expose the assignment only when the owner is allowed to select a model. */
+/** Expose the assignment and active catalog only when the owner can select a model. */
 export const getChatSettings = query({
   args: {},
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx);
     if (user?.modelSelectorEnabled !== true) {
-      return { modelSelectorEnabled: false, model: null };
+      return {
+        modelSelectorEnabled: false,
+        model: null,
+        selectedModel: null as ChatModelOption | null,
+        models: [] as ChatModelOption[],
+      };
     }
+    const assigned = getAssignedChatModel(user.chatModel);
     return {
       modelSelectorEnabled: true,
-      model: getAssignedChatModel(user.chatModel).id,
+      model: assigned.id,
+      selectedModel: assigned as ChatModelOption,
+      models: [...CHAT_MODELS] as ChatModelOption[],
     };
   },
 });

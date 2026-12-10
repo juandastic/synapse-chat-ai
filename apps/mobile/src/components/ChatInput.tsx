@@ -13,7 +13,11 @@ import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { useTranslation } from "react-i18next";
 import { api } from "@synapse/backend/api";
-import { CHAT_MODELS, DEFAULT_CHAT_MODEL } from "@synapse/backend/chatModels";
+import {
+  CHAT_MODELS,
+  DEFAULT_CHAT_MODEL,
+  type ChatModelOption,
+} from "@synapse/backend/chatModels";
 import { Id } from "@synapse/backend/dataModel";
 import { Send, ImagePlus, Pencil, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -75,8 +79,14 @@ export function ChatInput({ threadId }: ChatInputProps) {
     maxImages,
   } = useImagePicker();
 
+  const availableModels: readonly ChatModelOption[] = chatSettings?.models
+    ?.length
+    ? chatSettings.models
+    : CHAT_MODELS;
   const activeModel =
-    CHAT_MODELS.find((model) => model.id === selectedModelId) ??
+    chatSettings?.selectedModel ??
+    availableModels.find((model) => model.id === selectedModelId) ??
+    availableModels[0] ??
     DEFAULT_CHAT_MODEL;
   const contextHasImages =
     modelCapabilities?.hasImages === true || images.length > 0;
@@ -565,6 +575,8 @@ export function ChatInput({ threadId }: ChatInputProps) {
               <ChatModelSelector
                 key={threadId}
                 modelId={selectedModelId}
+                models={availableModels}
+                selectedModel={activeModel}
                 onSelect={(model) => void handleSelectModel(model)}
                 hasImages={contextHasImages}
                 capabilitiesLoading={modelCapabilities === undefined}

@@ -74,3 +74,42 @@ it("cannot open while disabled and closes an open sheet when generation starts",
   expect(screen.queryByRole("radio", { name: /Kimi/ })).toBeNull();
   expect(props.onSelect).not.toHaveBeenCalled();
 });
+
+it("renders a server-supplied model catalog without requiring a client bundle update", async () => {
+  const onSelect = jest.fn();
+  const dynamicModels = [
+    {
+      id: "gemini-5-next",
+      name: "Gemini 5 Next",
+      provider: "vertex" as const,
+      reasoning: "medium",
+      images: true,
+    },
+    {
+      id: "openai/gpt-next",
+      name: "GPT Next",
+      provider: "openrouter" as const,
+      reasoning: "medium",
+      images: true,
+    },
+  ];
+  await render(
+    <ChatModelSelector
+      {...props}
+      modelId="gemini-5-next"
+      models={dynamicModels}
+      selectedModel={dynamicModels[0]}
+      onSelect={onSelect}
+    />,
+  );
+  expect(screen.getByText("Gemini 5 Next")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "chatInput.chooseModel" }),
+  );
+  expect(
+    screen.getByRole("radio", { name: /Gemini 5 Next/ }).props
+      .accessibilityState.checked,
+  ).toBe(true);
+  await fireEvent.press(screen.getByRole("radio", { name: /GPT Next/ }));
+  expect(onSelect).toHaveBeenCalledWith("openai/gpt-next");
+});

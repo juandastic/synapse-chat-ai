@@ -1,3 +1,11 @@
+export interface ChatModelOption {
+  id: string;
+  name: string;
+  provider: "vertex" | "openrouter";
+  reasoning: string;
+  images: boolean;
+}
+
 /** Assignable chat choices. Google and memory processing keep their Vertex clients. */
 export const CHAT_MODELS = [
   {

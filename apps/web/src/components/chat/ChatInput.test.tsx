@@ -12,7 +12,24 @@ const f = vi.hoisted(() => ({
   start: vi.fn(),
   isGenerating: false,
   mobile: false,
-  settings: { modelSelectorEnabled: false, model: "gemini-3.1-pro-preview" },
+  settings: {
+    modelSelectorEnabled: false,
+    model: "gemini-3.1-pro-preview",
+    selectedModel: null as {
+      id: string;
+      name: string;
+      provider: "vertex" | "openrouter";
+      reasoning: string;
+      images: boolean;
+    } | null,
+    models: [] as Array<{
+      id: string;
+      name: string;
+      provider: "vertex" | "openrouter";
+      reasoning: string;
+      images: boolean;
+    }>,
+  },
   usage: {
     dailyMessages: { used: 0, limit: 10 },
     resetInfo: "midnight UTC",
@@ -51,7 +68,12 @@ vi.mock("react-i18next", () => ({
 beforeEach(() => {
   f.isGenerating = false;
   f.mobile = false;
-  f.settings = { modelSelectorEnabled: false, model: "gemini-3.1-pro-preview" };
+  f.settings = {
+    modelSelectorEnabled: false,
+    model: "gemini-3.1-pro-preview",
+    selectedModel: null,
+    models: [],
+  };
   f.usage.dailyMessages = { used: 0, limit: 10 };
   f.capabilities = { hasImages: false };
   f.send.mockResolvedValue({
@@ -186,6 +208,40 @@ it("keeps blind model assignments hidden and visible selections persist", async 
   ).not.toBeInTheDocument();
   await user.selectOptions(selector, "moonshotai/kimi-k2.6");
   expect(f.saveModel).toHaveBeenCalledWith({ model: "moonshotai/kimi-k2.6" });
+});
+
+it("renders models returned by the server catalog without a client bundle update", async () => {
+  const user = userEvent.setup();
+  const dynamicModels = [
+    {
+      id: "gemini-5-next",
+      name: "Gemini 5 Next",
+      provider: "vertex" as const,
+      reasoning: "medium",
+      images: true,
+    },
+    {
+      id: "openai/gpt-next",
+      name: "GPT Next",
+      provider: "openrouter" as const,
+      reasoning: "medium",
+      images: true,
+    },
+  ];
+  f.settings = {
+    modelSelectorEnabled: true,
+    model: "gemini-5-next",
+    selectedModel: dynamicModels[0],
+    models: dynamicModels,
+  };
+  render(<ChatInput />);
+  const selector = screen.getByRole("combobox");
+  expect(selector).toHaveValue("gemini-5-next");
+  expect(
+    screen.getByRole("option", { name: "Gemini 5 Next" }),
+  ).toBeInTheDocument();
+  await user.selectOptions(selector, "openai/gpt-next");
+  expect(f.saveModel).toHaveBeenCalledWith({ model: "openai/gpt-next" });
 });
 
 it("uploads an image-only turn and preserves its preview if the mutation fails", async () => {

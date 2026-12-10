@@ -14,6 +14,7 @@ import {
   CHAT_MODELS,
   DEFAULT_CHAT_MODEL,
   getChatModel,
+  type ChatModelOption,
 } from "@synapse/backend/chatModels";
 import { cn } from "@/lib/utils";
 import { Send, ImagePlus, X, Loader2 } from "lucide-react";
@@ -64,7 +65,20 @@ export function ChatInput() {
   const capabilities = useQuery(api.messages.getModelCapabilities, {
     threadId,
   });
-  const selectedModel = getChatModel(selectedModelId);
+  const availableModels: readonly ChatModelOption[] = chatSettings?.models
+    ?.length
+    ? chatSettings.models
+    : CHAT_MODELS;
+  const selectedModel: ChatModelOption =
+    chatSettings?.selectedModel ??
+    availableModels.find((model) => model.id === selectedModelId) ??
+    (() => {
+      try {
+        return getChatModel(selectedModelId);
+      } catch {
+        return availableModels[0] ?? DEFAULT_CHAT_MODEL;
+      }
+    })();
   const needsVision = images.length > 0 || capabilities?.hasImages === true;
   const incompatibleModel = needsVision && !selectedModel.images;
   const { t } = useTranslation("chat");
@@ -459,13 +473,16 @@ export function ChatInput() {
                 disabled={isDisabled}
                 className="h-9 max-w-[210px] rounded-lg border-0 bg-transparent px-2 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                {!CHAT_MODELS.some((model) => model.id === selectedModelId) && (
+                {!availableModels.some(
+                  (model) => model.id === selectedModelId,
+                ) && (
                   <option value={selectedModel.id} disabled>
                     {selectedModel.name}
                   </option>
                 )}
-                {CHAT_MODELS.filter((model) => model.provider === "vertex").map(
-                  (model) => (
+                {availableModels
+                  .filter((model) => model.provider === "vertex")
+                  .map((model) => (
                     <option
                       key={model.id}
                       value={model.id}
@@ -473,24 +490,28 @@ export function ChatInput() {
                     >
                       {model.name}
                     </option>
-                  ),
-                )}
+                  ))}
                 <optgroup
                   label="OpenRouter"
                   className="bg-popover text-popover-foreground"
                 >
-                  {CHAT_MODELS.filter(
-                    (model) => model.provider === "openrouter",
-                  ).map((model) => (
-                    <option
-                      key={model.id}
-                      value={model.id}
-                      disabled={needsVision && !model.images}
-                    >
-                      {model.name} ·{" "}
-                      {model.reasoning === "high" ? "High" : "Thinking"}
-                    </option>
-                  ))}
+                  {availableModels
+                    .filter((model) => model.provider === "openrouter")
+                    .map((model) => (
+                      <option
+                        key={model.id}
+                        value={model.id}
+                        disabled={needsVision && !model.images}
+                      >
+                        {model.name} ·{" "}
+                        {model.reasoning === "high"
+                          ? "High"
+                          : model.reasoning === "thinking"
+                            ? "Thinking"
+                            : model.reasoning.charAt(0).toUpperCase() +
+                              model.reasoning.slice(1)}
+                      </option>
+                    ))}
                 </optgroup>
               </select>
             )}
