@@ -1,5 +1,6 @@
-import { Alert } from "react-native";
+import { Alert, DeviceEventEmitter, Platform } from "react-native";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -138,6 +139,41 @@ it("submits optional tags and note from FeedbackSheet", async () => {
     });
     expect(onClose).toHaveBeenCalled();
   });
+});
+
+it("reserves only the Android keyboard overlap and keeps the draft through resize and dismissal", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  await render(<FeedbackSheet message={makeMessage()} onClose={jest.fn()} />);
+  const viewport = screen.getByTestId("feedback-viewport");
+  const input = screen.getByPlaceholderText("feedback.placeholder");
+  const layout = (height: number) =>
+    fireEvent(viewport, "layout", {
+      persist: jest.fn(),
+      nativeEvent: { layout: { x: 0, y: 0, width: 360, height } },
+    });
+
+  await layout(800);
+  await fireEvent(input, "focus");
+  await fireEvent.changeText(input, "Mi comentario");
+  await act(() => {
+    DeviceEventEmitter.emit("keyboardDidShow", {
+      endCoordinates: { screenY: 500, height: 300, width: 360, screenX: 0 },
+    });
+  });
+  expect(viewport).toHaveStyle({
+    paddingBottom: 300,
+    justifyContent: "flex-end",
+  });
+
+  // Some Android windows also resize natively when the keyboard appears.
+  await layout(500);
+  expect(viewport).toHaveStyle({ paddingBottom: 0 });
+  await act(() => {
+    DeviceEventEmitter.emit("keyboardDidHide");
+  });
+  await layout(800);
+  expect(viewport).toHaveStyle({ paddingBottom: 0 });
+  expect(screen.getByDisplayValue("Mi comentario")).toBeOnTheScreen();
 });
 
 it("hides thumbs on user, streaming, and error messages", async () => {

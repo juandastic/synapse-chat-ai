@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -32,6 +33,14 @@ export function FeedbackSheet({ message, onClose }: FeedbackSheetProps) {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const inputRef = useRef<TextInput>(null);
+
+  const revealNote = useCallback(() => {
+    if (inputRef.current?.isFocused()) {
+      scrollRef.current?.scrollToEnd({ animated: false });
+    }
+  }, []);
 
   const messageId = message?._id;
   useEffect(() => {
@@ -86,15 +95,23 @@ export function FeedbackSheet({ message, onClose }: FeedbackSheetProps) {
   const s = useMemo(
     () =>
       StyleSheet.create({
+        viewport: {
+          flex: 1,
+          justifyContent: "flex-end",
+        },
         sheet: {
+          flexGrow: 0,
+          flexShrink: 1,
           backgroundColor: colors.paper,
           borderTopLeftRadius: 20,
           borderTopRightRadius: 20,
+          borderTopWidth: 1,
+          borderColor: colors.rule,
+        },
+        content: {
           paddingHorizontal: 20,
           paddingTop: 12,
           paddingBottom: Platform.OS === "ios" ? 32 : 20,
-          borderTopWidth: 1,
-          borderColor: colors.rule,
         },
         handle: {
           width: 36,
@@ -199,9 +216,19 @@ export function FeedbackSheet({ message, onClose }: FeedbackSheetProps) {
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        testID="feedback-viewport"
+        behavior="padding"
+        pointerEvents="box-none"
+        style={s.viewport}
       >
-        <View style={s.sheet}>
+        <ScrollView
+          ref={scrollRef}
+          style={s.sheet}
+          contentContainerStyle={s.content}
+          keyboardShouldPersistTaps="handled"
+          onLayout={revealNote}
+          onContentSizeChange={revealNote}
+        >
           <View style={s.handle} />
           <Text style={s.title}>{t("feedback.sheetTitle")}</Text>
           <View style={s.badge}>
@@ -230,6 +257,7 @@ export function FeedbackSheet({ message, onClose }: FeedbackSheetProps) {
           )}
 
           <TextInput
+            ref={inputRef}
             value={note}
             onChangeText={setNote}
             placeholder={t("feedback.placeholder")}
@@ -260,7 +288,7 @@ export function FeedbackSheet({ message, onClose }: FeedbackSheetProps) {
           >
             <Text style={s.skipButtonText}>{t("feedback.keepDownOnly")}</Text>
           </Pressable>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SlideUpModal>
   );
