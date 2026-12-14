@@ -39,7 +39,7 @@ export async function ingestMessages(
           !Number.isSafeInteger(length) ||
           length <= 0 ||
           length > remaining ||
-          !/^image\/(png|jpeg|webp)$/i.test(
+          !/^image\/(png|jpeg|webp|heic|heif)$/i.test(
             res.headers.get("content-type") ?? "",
           )
         ) {

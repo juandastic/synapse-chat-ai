@@ -12,29 +12,32 @@ const msg = {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-it("forwards only user attachments without URLs", async () => {
-  const sign = vi.fn(async () => "https://storage.invalid/private");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(
-      async () =>
-        new Response("abc", {
-          headers: { "Content-Length": "3", "Content-Type": "image/png" },
-        }),
-    ),
-  );
-  const result = await ingestMessages(
-    [msg, { ...msg, role: "assistant" }],
-    session,
-    "u",
-    sign,
-  );
-  expect(sign).toHaveBeenCalledTimes(1);
-  expect(result).toEqual([
-    { role: "user", timestamp: 2, content: "original", images: ["YWJj"] },
-    { role: "assistant", timestamp: 2, content: "original" },
-  ]);
-});
+it.each(["image/png", "image/heic"])(
+  "forwards only user attachments without URLs %s",
+  async (mime) => {
+    const sign = vi.fn(async () => "https://storage.invalid/private");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("abc", {
+            headers: { "Content-Length": "3", "Content-Type": mime },
+          }),
+      ),
+    );
+    const result = await ingestMessages(
+      [msg, { ...msg, role: "assistant" }],
+      session,
+      "u",
+      sign,
+    );
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(result).toEqual([
+      { role: "user", timestamp: 2, content: "original", images: ["YWJj"] },
+      { role: "assistant", timestamp: 2, content: "original" },
+    ]);
+  },
+);
 it("rejects mixed ownership before signing", async () => {
   const sign = vi.fn();
   await expect(ingestMessages([msg], session, "wrong", sign)).rejects.toThrow();
