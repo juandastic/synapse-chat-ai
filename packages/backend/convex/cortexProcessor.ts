@@ -1,5 +1,7 @@
 "use node";
 
+import { ingestMessages } from "../ingestImages";
+import { r2 } from "./r2";
 import { v } from "convex/values";
 import { ActionCtx, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -518,12 +520,8 @@ async function processIngest(
     jobId,
     userId: payload.userId,
     sessionId: payload.closedSessionId,
-    messages: messages.map(
-      (m: { role: string; content: string; _creationTime: number }) => ({
-        role: m.role,
-        content: m.content,
-        timestamp: Math.floor(m._creationTime),
-      }),
+    messages: await ingestMessages(messages, session, payload.userId, (key) =>
+      r2.getUrl(key),
     ),
     metadata: {
       sessionStartedAt: Math.floor(session.startedAt),
@@ -551,9 +549,8 @@ async function processIngest(
   });
 
   if (!response.ok) {
-    const errorBody = await response.text().catch(() => "<unreadable body>");
     throw new Error(
-      `Cortex /ingest HTTP ${response.status} ${response.statusText}: ${errorBody.slice(0, 500)}`,
+      `Cortex /ingest HTTP ${response.status} ${response.statusText}`,
     );
   }
 
