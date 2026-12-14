@@ -40,7 +40,7 @@ export async function ingestMessages(
           length <= 0 ||
           length > remaining ||
           !/^image\/(png|jpeg|webp|heic|heif)$/i.test(
-            res.headers.get("content-type") ?? "",
+            (res.headers.get("content-type") ?? "").split(";")[0].trim(),
           )
         ) {
           await res.body?.cancel();

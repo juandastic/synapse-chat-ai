@@ -12,7 +12,7 @@ const msg = {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-it.each(["image/png", "image/heic"])(
+it.each(["image/png", "image/heic", "image/heif; charset=binary"])(
   "forwards only user attachments without URLs %s",
   async (mime) => {
     const sign = vi.fn(async () => "https://storage.invalid/private");
