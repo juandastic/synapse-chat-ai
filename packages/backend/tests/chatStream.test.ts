@@ -80,6 +80,9 @@ it("OpenRouter failures are recorded without any Gemini fallback or cache ID", a
 
 it("Gemini preserves its Flash fallback and cached-content request", async () => {
   const result = await runStream("gemini-3.1-pro-preview", [failure, success]);
+  expect(result.message?.generationConfig?.voicePromptVersion).toBe(
+    "synapse-voice-v2.2.0",
+  );
   expect(result.requests.map((r) => r.model)).toEqual([
     "gemini-3.1-pro-preview",
     "gemini-3-flash-preview",

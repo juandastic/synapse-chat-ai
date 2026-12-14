@@ -369,6 +369,10 @@ describe("message feedback", () => {
       await f.t.mutation(internal.messages.finalizeGeneration, {
         id: turn.assistantMessageId,
         content: "Respuesta de prueba",
+        generationConfig: {
+          promptMode: "structured",
+          voicePromptVersion: "voice-used-for-this-response",
+        },
         completedAt: Date.now(),
         metadata: {
           model: "gemini-4-hydrogen",
@@ -401,6 +405,7 @@ describe("message feedback", () => {
         event: "$ai_metric",
         properties: {
           $ai_trace_id: "trace-fb-1",
+          voice_prompt_version: "voice-used-for-this-response",
           $ai_metric_name: "user_rating",
           $ai_metric_value: -1,
           model: "gemini-4-hydrogen",

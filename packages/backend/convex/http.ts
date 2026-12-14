@@ -156,7 +156,7 @@ http.route({
       promptFormatVersion?: string;
       productContractVersion?: string;
       voicePromptVersion?: string;
-      personaPromptSource?: string;
+      personaPromptSource?: "legacy" | "structured" | "legacyFallback";
     };
 
     try {
@@ -231,6 +231,13 @@ http.route({
     const encoder = new TextEncoder();
     const startTime = Date.now();
     const traceId = crypto.randomUUID();
+    const generationConfig = {
+      promptMode,
+      promptFormatVersion,
+      productContractVersion,
+      voicePromptVersion,
+      personaPromptSource,
+    };
     const traceProperties: Record<string, string | number | boolean> = {
       message_id: assistantMessageId,
       thread_id: threadId,
@@ -419,6 +426,7 @@ http.route({
         const totalLatencyMs = Date.now() - startTime;
 
         await ctx.runMutation(internal.messages.finalizeGeneration, {
+          generationConfig,
           id: assistantMessageId as never,
           content,
           metadata: {
@@ -589,6 +597,7 @@ http.route({
         if (content) {
           // Save whatever content was accumulated before the error
           await ctx.runMutation(internal.messages.finalizeGeneration, {
+            generationConfig,
             id: assistantMessageId as never,
             content,
             metadata: {

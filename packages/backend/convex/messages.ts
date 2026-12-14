@@ -1,3 +1,4 @@
+import { generationConfigValidator } from "./prompts";
 import { v } from "convex/values";
 import {
   query,
@@ -272,7 +273,7 @@ export const send = mutation({
         );
       }
     }
-    const promptMode = session.promptMode ?? "legacy";
+    const promptMode = "structured";
 
     const userMessageId = await ctx.db.insert("messages", {
       threadId: args.threadId,
@@ -401,7 +402,7 @@ export const editLastMessageAndResend = mutation({
     if (!session.promptSnapshot && session.cachedSystemPrompt === undefined) {
       throw new Error("Session prompt configuration is missing");
     }
-    const promptMode = session.promptMode ?? "legacy";
+    const promptMode = "structured";
 
     await ctx.db.patch(originalMessage._id, {
       content,
@@ -410,6 +411,7 @@ export const editLastMessageAndResend = mutation({
       content: "",
       type: "text",
       completedAt: undefined,
+      generationConfig: undefined,
       feedback: undefined,
       metadata: undefined,
     });
@@ -627,6 +629,12 @@ export const setFeedback = mutation({
         ctx.db.get(thread.personaId),
         ctx.db.get(message.sessionId),
       ]);
+      const config = message.generationConfig ?? {
+        promptMode: session?.promptMode,
+        voicePromptVersion: session?.promptSnapshot?.personalityVersion,
+        productContractVersion: session?.promptSnapshot?.productContractVersion,
+        personaPromptSource: session?.promptSnapshot?.personaSource,
+      };
       const sharedProps: Record<string, unknown> = {
         message_id: message._id,
         thread_id: message.threadId,
@@ -640,18 +648,15 @@ export const setFeedback = mutation({
         ...(message.metadata?.usedFallback !== undefined
           ? { used_fallback: message.metadata.usedFallback }
           : {}),
-        ...(session?.promptMode ? { prompt_mode: session.promptMode } : {}),
-        ...(session?.promptSnapshot?.personalityVersion
-          ? { voice_prompt_version: session.promptSnapshot.personalityVersion }
+        ...(config.promptMode ? { prompt_mode: config.promptMode } : {}),
+        ...(config.voicePromptVersion
+          ? { voice_prompt_version: config.voicePromptVersion }
           : {}),
-        ...(session?.promptSnapshot?.productContractVersion
-          ? {
-              product_contract_version:
-                session.promptSnapshot.productContractVersion,
-            }
+        ...(config.productContractVersion
+          ? { product_contract_version: config.productContractVersion }
           : {}),
-        ...(session?.promptSnapshot?.personaSource
-          ? { persona_prompt_source: session.promptSnapshot.personaSource }
+        ...(config.personaPromptSource
+          ? { persona_prompt_source: config.personaPromptSource }
           : {}),
         ...(args.surface ? { surface: args.surface } : {}),
       };
@@ -729,7 +734,7 @@ export const resend = mutation({
       throw new Error("Session prompt configuration is missing");
     }
 
-    const promptMode = session.promptMode ?? "legacy";
+    const promptMode = "structured";
 
     const nextMessage = await ctx.db
       .query("messages")
@@ -809,6 +814,7 @@ export const resend = mutation({
  */
 export const finalizeGeneration = internalMutation({
   args: {
+    generationConfig: v.optional(generationConfigValidator),
     id: v.id("messages"),
     content: v.string(),
     metadata: v.object({
@@ -860,6 +866,7 @@ export const finalizeGeneration = internalMutation({
     await ctx.db.patch(args.id, {
       type: "text",
       content: args.content,
+      generationConfig: args.generationConfig,
       metadata: args.metadata,
       completedAt: args.completedAt,
     });

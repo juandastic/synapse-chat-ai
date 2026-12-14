@@ -1,53 +1,77 @@
 import { expect, it } from "vitest";
-import { createPromptSnapshot, renderSystemPrompt } from "../convex/prompts";
-
-const persona = {
+import {
+  createPromptSnapshot,
+  resolveSessionPrompt,
+  SYNAPSE_VOICE_VERSION,
+  PRODUCT_CONTRACT_VERSION,
+} from "../convex/prompts";
+import { chatFixture, api, internal } from "./helpers";
+const snapshot = createPromptSnapshot({
   legacyPersonaPrompt: "Legacy",
-  structuredRolePrompt: "Explore experiences through the user's chosen lens.",
+  structuredRolePrompt: "Focus on the creative process.",
   language: "Español",
   customInstructions: "Usa frases cortas.",
-};
-
-it("uses continuity for new sessions without changing previously frozen conversations", () => {
-  const current = createPromptSnapshot(persona);
-  const historical = {
-    ...current,
-    productContractVersion: "product-contract-v1.0.0",
-    personalityVersion: "synapse-voice-v1.0.0",
-  };
-  const previous = renderSystemPrompt("structured", historical);
-  expect(previous).toContain("follow Synapse Voice");
-  expect(previous).toContain("Enter through the exact knot");
-  const prompt = renderSystemPrompt("structured", current);
-  expect(current.personalityVersion).toBe("synapse-voice-v2.1.0");
-  expect(prompt).toContain("Conversational continuity");
-  expect(prompt.startsWith("# Product contract v2\n")).toBe(true);
-  expect(prompt).toContain("\n\n# Persona role and domain\n");
-  expect(prompt).toContain("Do not diagnose");
-  expect(prompt).toContain(persona.structuredRolePrompt);
-  expect(prompt).toContain(persona.customInstructions);
-  expect(prompt).not.toContain("follow Synapse Voice");
-  expect(renderSystemPrompt("structured", historical)).toBe(previous);
 });
-
-it("keeps the old voice reproducible and makes depth responsive to intent", () => {
-  const snapshot = createPromptSnapshot(persona);
-  const prior = renderSystemPrompt("structured", {
+it.each([
+  "synapse-voice-v1.0.0",
+  "synapse-voice-v2.0.0",
+  "synapse-voice-v2.1.0",
+  undefined,
+])("always uses the shared voice for %s", (personalityVersion) => {
+  const input = {
     ...snapshot,
-    personalityVersion: "synapse-voice-v2.0.0",
+    personalityVersion,
+    productContractVersion: "product-contract-v1.0.0",
+  };
+  const result = resolveSessionPrompt({ promptSnapshot: input });
+  expect(result.voicePromptVersion).toBe(SYNAPSE_VOICE_VERSION);
+  expect(result.productContractVersion).toBe(PRODUCT_CONTRACT_VERSION);
+  expect(result.systemInstruction).toBe(
+    resolveSessionPrompt({ promptSnapshot: snapshot }).systemInstruction,
+  );
+  for (const part of [
+    snapshot.personaPrompt,
+    snapshot.language,
+    snapshot.customInstructions!,
+    "Do not diagnose",
+    "silently set aside",
+    "Honor requests for brevity",
+    "invite exploration",
+  ])
+    expect(result.systemInstruction).toContain(part);
+  expect(input.personalityVersion).toBe(personalityVersion);
+});
+it("wraps pre-snapshot instructions in the current contract", () => {
+  const prompt = resolveSessionPrompt({
+    cachedSystemPrompt: "Persona antigua. Responde en español.",
   });
-  const current = renderSystemPrompt("structured", snapshot);
-  expect(prior).toContain("a few short paragraphs usually suffice");
-  expect(current).not.toContain("a few short paragraphs usually suffice");
-  expect(current).toContain("Honor requests for brevity");
-  expect(current).toContain("a genuinely open detail");
-  expect(current).toContain("a fresh distinction");
-  expect(current).toContain("effort, obstacles or uncertainty");
-  expect(current).toContain("simulated intimacy");
-  expect(current.split("# Synapse Voice")[0]).toBe(
-    prior.split("# Synapse Voice")[0],
+  expect(prompt.systemInstruction).toContain(
+    "Persona antigua. Responde en español.",
   );
-  expect(current.split("# Persona role and domain")[1]).toBe(
-    prior.split("# Persona role and domain")[1],
+  expect(prompt.systemInstruction).toContain("# Synapse Voice");
+  expect(prompt.systemInstruction).not.toContain("undefined");
+  expect(() => resolveSessionPrompt({})).toThrow("missing");
+});
+it("regenerates an old turn with the current voice and original persona", async () => {
+  const f = await chatFixture();
+  const turn = await f.send("Estoy pensando en una idea");
+  await f.finish(turn.assistantMessageId);
+  const old = { ...snapshot, personalityVersion: "synapse-voice-v2.0.0" };
+  await f.t.run((ctx) => ctx.db.patch(turn.sessionId, { promptSnapshot: old }));
+  const retry = await f.owner.mutation(api.messages.resend, {
+    userMessageId: turn.userMessageId,
+  });
+  const context = await f.t.action(internal.chat.prepareContext, retry);
+  expect(context.voicePromptVersion).toBe(SYNAPSE_VOICE_VERSION);
+  expect(context.systemInstruction).toContain(snapshot.personaPrompt);
+  expect(context.systemInstruction).toContain("silently set aside");
+  expect(context.systemInstruction).not.toContain(
+    "a few short paragraphs usually suffice",
   );
+  expect(context.apiMessages).toEqual([
+    { role: "user", content: "Estoy pensando en una idea" },
+  ]);
+  expect(
+    (await f.t.run((ctx) => ctx.db.get(turn.sessionId)))?.promptSnapshot,
+  ).toEqual(old);
 });

@@ -6,7 +6,7 @@ import { internal } from "./_generated/api";
 import { Doc } from "./_generated/dataModel";
 import { r2 } from "./r2";
 import { CompilationMetadata } from "./cortexConfig";
-import { PromptMode, renderSystemPrompt } from "./prompts";
+import { PromptMode, resolveSessionPrompt } from "./prompts";
 import { getSavedChatModel } from "./chatModels";
 
 // =============================================================================
@@ -56,7 +56,7 @@ export const prepareContext = internalAction({
     promptFormatVersion?: string;
     productContractVersion?: string;
     voicePromptVersion?: string;
-    personaPromptSource?: string;
+    personaPromptSource?: "legacy" | "structured" | "legacyFallback";
   }> => {
     const session: Doc<"sessions"> | null = await ctx.runQuery(
       internal.sessions.get,
@@ -79,16 +79,8 @@ export const prepareContext = internalAction({
       throw new Error("Assistant message not found in session");
     }
 
-    const promptMode: PromptMode = session.promptSnapshot
-      ? (session.promptMode ?? "legacy")
-      : "legacy";
-    const baseSystemPrompt = session.promptSnapshot
-      ? renderSystemPrompt(promptMode, session.promptSnapshot)
-      : session.cachedSystemPrompt;
-
-    if (baseSystemPrompt === undefined) {
-      throw new Error("Session prompt configuration is missing");
-    }
+    const { systemInstruction: baseSystemPrompt, ...config } =
+      resolveSessionPrompt(session);
 
     const currentDateTime = new Date().toLocaleString("en-US", {
       weekday: "long",
@@ -189,8 +181,7 @@ export const prepareContext = internalAction({
       messagesWithImages: filteredHistory.filter(
         (m) => m.imageKeys && m.imageKeys.length > 0,
       ).length,
-      promptMode,
-      voicePromptVersion: session.promptSnapshot?.personalityVersion,
+      ...config,
     });
 
     return {
@@ -203,11 +194,7 @@ export const prepareContext = internalAction({
       personaName: personaMeta?.personaName,
       requestId,
       compilationMetadata,
-      promptMode,
-      promptFormatVersion: session.promptSnapshot?.formatVersion,
-      productContractVersion: session.promptSnapshot?.productContractVersion,
-      voicePromptVersion: session.promptSnapshot?.personalityVersion,
-      personaPromptSource: session.promptSnapshot?.personaSource,
+      ...config,
     };
   },
 });

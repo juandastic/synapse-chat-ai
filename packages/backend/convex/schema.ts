@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { promptSnapshotValidator } from "./prompts";
+import { generationConfigValidator, promptSnapshotValidator } from "./prompts";
 import { CHAT_MODELS, LEGACY_CHAT_MODELS } from "./chatModels";
 
 export default defineSchema({
@@ -174,23 +174,8 @@ export default defineSchema({
         model: v.string(),
       }),
     ),
-    /** Historical beta metadata. New messages derive prompt versions from their session. */
-    generationConfig: v.optional(
-      v.object({
-        promptMode: v.union(v.literal("legacy"), v.literal("structured")),
-        promptFormatVersion: v.optional(v.string()),
-        productContractVersion: v.optional(v.string()),
-        voicePromptVersion: v.optional(v.string()),
-        personaPromptVersion: v.optional(v.string()),
-        personaPromptSource: v.optional(
-          v.union(
-            v.literal("legacy"),
-            v.literal("structured"),
-            v.literal("legacyFallback"),
-          ),
-        ),
-      }),
-    ),
+    /** Prompt versions used for this specific response. */
+    generationConfig: v.optional(generationConfigValidator),
     /** Assistant-only analytics */
     metadata: v.optional(
       v.object({
