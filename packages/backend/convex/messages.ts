@@ -15,12 +15,18 @@ import {
 } from "./sessions";
 import { checkDailyUsage } from "./usageLimits";
 import { r2 } from "./r2";
+import { pdfValidator } from "./schema";
 import { getAssignedChatModel, getSavedChatModel } from "./chatModels";
 import { Doc } from "./_generated/dataModel";
 
 /** Only metadata consumed by the chat UI crosses the public query boundary. */
 export function publicMessage(message: Doc<"messages">) {
-  const { generationTarget: _target, metadata, ...visible } = message;
+  const {
+    generationTarget: _target,
+    pdfMessageId: _pdfMessage,
+    metadata,
+    ...visible
+  } = message;
   if (!metadata) return visible;
   const {
     ragEnabled,
@@ -115,12 +121,19 @@ export const list = query({
   },
 });
 
+// Image uploads use flat keys. Never sign or ingest a private PDF as an image.
+function checkImageKey(key: string) {
+  if (!/^[a-zA-Z0-9._-]+$/.test(key)) throw new Error("Invalid image key");
+}
+
 /** Returns a signed R2 URL for an image key. */
 export const getImageUrl = query({
   args: {
     key: v.string(),
   },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
+    if (!(await ctx.auth.getUserIdentity())) return null;
+    checkImageKey(args.key);
     return await r2.getUrl(args.key);
   },
 });
@@ -133,6 +146,7 @@ export const getModelCapabilities = query({
     const thread = await ctx.db.get(args.threadId);
     if (!user || !thread || thread.userId !== user._id)
       return { hasImages: false };
+    const acceptsPdf = getAssignedChatModel(user.chatModel).pdf;
     const session = await ctx.db
       .query("sessions")
       .withIndex("by_thread_status", (q) =>
@@ -143,12 +157,13 @@ export const getModelCapabilities = query({
       !session ||
       Date.now() - session.lastMessageAt > SESSION_STALE_THRESHOLD_MS
     )
-      return { hasImages: false };
+      return { hasImages: false, acceptsPdf };
     const history = await ctx.db
       .query("messages")
       .withIndex("by_session", (q) => q.eq("sessionId", session._id))
       .collect();
     return {
+      acceptsPdf,
       hasImages: history.some(
         (message) => (message.imageKeys?.length ?? 0) > 0,
       ),
@@ -221,12 +236,14 @@ export const send = mutation({
     threadId: v.id("threads"),
     content: v.string(),
     imageKeys: v.optional(v.array(v.string())),
+    pdf: v.optional(pdfValidator),
   },
   handler: async (ctx, args) => {
     const content = args.content.trim();
     const hasImages = args.imageKeys && args.imageKeys.length > 0;
 
-    if (content.length === 0 && !hasImages) {
+    args.imageKeys?.forEach(checkImageKey);
+    if (content.length === 0 && !hasImages && !args.pdf) {
       throw new Error("Message must have content or images");
     }
     if (content.length > MAX_MESSAGE_LENGTH) {
@@ -237,6 +254,18 @@ export const send = mutation({
 
     const user = await getOrCreateUser(ctx);
     const selectedModel = getAssignedChatModel(user.chatModel);
+    if (args.pdf) {
+      if (!selectedModel.pdf)
+        throw new Error("Choose a model that supports PDF files");
+      const { key, name } = args.pdf;
+      if (
+        !key.startsWith(`pdf/${user._id}/`) ||
+        !/^[a-f0-9-]{36}\.pdf$/.test(key.slice(`pdf/${user._id}/`.length)) ||
+        !name.trim() ||
+        name.length > 255
+      )
+        throw new Error("Invalid PDF attachment");
+    }
 
     // Usage limit check — blocks before any DB writes
     const usageCheck = await checkDailyUsage(ctx, user);
@@ -282,6 +311,7 @@ export const send = mutation({
       content,
       type: "text",
       ...(hasImages ? { imageKeys: args.imageKeys } : {}),
+      ...(args.pdf && { pdf: args.pdf }),
     });
 
     // Empty placeholder — content is streamed in by the HTTP /chat endpoint
@@ -291,6 +321,7 @@ export const send = mutation({
       role: "assistant",
       content: "",
       type: "text",
+      ...(args.pdf && { pdfMessageId: userMessageId }),
       generationTarget: {
         provider: selectedModel.provider,
         model: selectedModel.id,
@@ -346,6 +377,8 @@ export const editLastMessageAndResend = mutation({
       throw new Error("Not authorized to edit this message");
     }
 
+    if (originalMessage.pdf)
+      throw new Error("Messages with a PDF cannot be edited");
     if (originalMessage.imageKeys && originalMessage.imageKeys.length > 0) {
       throw new Error("Messages with images cannot be edited");
     }
@@ -750,6 +783,8 @@ export const resend = mutation({
     const selectedModel = getSavedChatModel(
       nextMessage?.generationTarget?.model,
     );
+    if (userMessage.pdf && !selectedModel.pdf)
+      throw new Error("Unsupported PDF model");
     // Reject an incompatible retry before deleting the existing response.
     if (!selectedModel.images) {
       const history = await ctx.db
@@ -773,6 +808,7 @@ export const resend = mutation({
     const assistantMessageId = await ctx.db.insert("messages", {
       threadId: userMessage.threadId,
       sessionId: userMessage.sessionId,
+      ...(userMessage.pdf && { pdfMessageId: userMessage._id }),
       role: "assistant",
       content: "",
       type: "text",

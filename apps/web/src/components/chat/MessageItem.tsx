@@ -80,6 +80,11 @@ export const MessageItem = memo(function MessageItem({
                 : "bg-card text-card-foreground shadow-sm",
           )}
         >
+          {isUser && message.pdf && (
+            <p className="mb-1 truncate text-sm font-semibold">
+              PDF · {message.pdf.name}
+            </p>
+          )}
           {hasImages && (
             <div
               className={cn(
@@ -105,7 +110,7 @@ export const MessageItem = memo(function MessageItem({
                 style={{ animationDelay: "0.4s" }}
               />
             </div>
-          ) : isEmpty && hasImages ? null : isUser ? (
+          ) : isEmpty && (hasImages || message.pdf) ? null : isUser ? (
             <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
               {message.content}
             </div>
@@ -167,7 +172,7 @@ export const MessageItem = memo(function MessageItem({
             />
           )}
 
-          {(!isEmpty || hasImages) && (
+          {(!isEmpty || hasImages || message.pdf) && (
             <div
               className={cn(
                 "mt-1.5 flex flex-wrap items-center gap-2 text-[11px] leading-none transition-opacity focus-within:opacity-80",

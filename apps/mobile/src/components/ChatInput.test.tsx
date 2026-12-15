@@ -4,6 +4,8 @@ import type { Doc, Id } from "@synapse/backend/dataModel";
 import * as Haptics from "expo-haptics";
 import { ChatInput } from "./ChatInput";
 
+const mockPickPdf = jest.fn();
+const mockPdfUpload = jest.fn();
 const mockSend = jest.fn();
 const mockEdit = jest.fn();
 const mockSaveModel = jest.fn();
@@ -71,6 +73,9 @@ jest.mock("expo/fetch", () => ({
 }));
 jest.mock("expo-file-system", () => ({
   File: class {
+    static pickFileAsync(...args: unknown[]): unknown {
+      return mockPickPdf(...args);
+    }
     uri: string;
     constructor(uri: string) {
       this.uri = uri;
@@ -93,6 +98,7 @@ jest.mock("expo-file-system", () => ({
 jest.mock("convex/react", () => ({
   useMutation: (fn: Parameters<typeof mockGetFunctionName>[0]) => {
     const name = mockGetFunctionName(fn);
+    if (name === "r2:generatePdfUploadUrl") return mockPdfUpload;
     return name === "messages:send"
       ? mockSend
       : name === "messages:editLastMessageAndResend"
@@ -135,6 +141,7 @@ jest.mock("../lib/analytics", () => ({ captureError: jest.fn() }));
 jest.mock("lucide-react-native", () => ({
   Mic: () => null,
   Send: () => null,
+  FileText: () => null,
   ImagePlus: () => null,
   Pencil: () => null,
   X: () => null,
@@ -393,4 +400,41 @@ it("enables native metering and shows input volume without mistaking missing dat
   await fireEvent.press(screen.getByLabelText("voice.cancel"));
   expect(screen.queryByLabelText("voice.inputLevel")).toBeNull();
   expect(mockTranscription).not.toHaveBeenCalled();
+});
+
+it("uses the installed file picker and sends the PDF with one turn", async () => {
+  const bytes = new Uint8Array([37, 80, 68, 70, 45]);
+  const file = {
+    bytes: async () => bytes,
+    name: "budget.pdf",
+    size: 200,
+    uri: "file:///budget.pdf",
+  };
+  mockPickPdf
+    .mockResolvedValueOnce({ canceled: true })
+    .mockResolvedValueOnce({ canceled: false, result: file });
+  mockPdfUpload.mockResolvedValue({
+    key: "key",
+    url: "https://storage.invalid/upload",
+  });
+  await render(<ChatInput threadId={threadId} />);
+  await fireEvent.press(screen.getByLabelText("chatInput.attachPdf"));
+  expect(screen.queryByText("budget.pdf")).toBeNull();
+  await fireEvent.press(screen.getByLabelText("chatInput.attachPdf"));
+  expect(screen.getByText("budget.pdf")).toBeTruthy();
+  await fireEvent.press(sendButton());
+  expect(mockTranscription).toHaveBeenCalledWith(
+    "https://storage.invalid/upload",
+    expect.objectContaining({
+      method: "PUT",
+      body: bytes,
+      headers: { "Content-Type": "application/pdf" },
+    }),
+  );
+  expect(mockSend).toHaveBeenCalledWith({
+    threadId,
+    content: "",
+    pdf: { key: "key", name: "budget.pdf" },
+  });
+  expect(screen.queryByText("budget.pdf")).toBeNull();
 });

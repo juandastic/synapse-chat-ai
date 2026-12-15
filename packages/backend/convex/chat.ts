@@ -8,7 +8,7 @@ import { Doc } from "./_generated/dataModel";
 import { r2 } from "./r2";
 import { CompilationMetadata } from "./cortexConfig";
 import { PromptMode, resolveSessionPrompt } from "./prompts";
-import { getSavedChatModel } from "./chatModels";
+import { MAX_PDF_BYTES, getSavedChatModel } from "./chatModels";
 
 // =============================================================================
 // Types
@@ -16,6 +16,7 @@ import { getSavedChatModel } from "./chatModels";
 
 type ContentPart =
   | { type: "text"; text: string }
+  | { type: "file"; file: { filename: string; file_data: string } }
   | { type: "image_url"; image_url: { url: string } };
 
 interface ApiMessage {
@@ -107,9 +108,13 @@ export const prepareContext = internalAction({
     // full text when that cache is unavailable.
     const systemInstruction = `${baseSystemPrompt}\n\nCurrent date and time: ${currentDateTime}`;
 
-    const filteredHistory = history.filter(
-      (m) => m._id !== args.assistantMessageId,
-    );
+    // A retry of an older PDF must end at its own question.
+    const end = assistantMessage.pdfMessageId
+      ? history.findIndex((m) => m._id === assistantMessage.pdfMessageId) + 1
+      : history.indexOf(assistantMessage);
+    if (assistantMessage.pdfMessageId && !history[end - 1]?.pdf)
+      throw new Error("PDF message missing");
+    const filteredHistory = history.slice(0, end);
     if (
       !getSavedChatModel(assistantMessage.generationTarget?.model).images &&
       filteredHistory.some((message) => (message.imageKeys?.length ?? 0) > 0)
@@ -126,10 +131,39 @@ export const prepareContext = internalAction({
       const hasImages =
         m.role === "user" && m.imageKeys && m.imageKeys.length > 0;
 
-      if (hasImages) {
+      const pdf = m._id === assistantMessage.pdfMessageId ? m.pdf : undefined;
+      // Keep a user turn for PDF-only questions without replaying the file or name.
+      if (m.pdf && !pdf && !m.content && !hasImages) {
+        apiMessages.push({
+          role: "user",
+          content: "[PDF attached in an earlier turn, no longer available]",
+        });
+        continue;
+      }
+      if (hasImages || pdf) {
         const parts: ContentPart[] = [];
 
-        for (const key of m.imageKeys!) {
+        if (pdf) {
+          const url = await r2.getUrl(pdf.key, { expiresIn: 300 });
+          // Check the actual stored object without downloading or parsing the document.
+          const res = await fetch(url, {
+            headers: { Range: "bytes=0-4" },
+            redirect: "error",
+            signal: AbortSignal.timeout(10000),
+          });
+          const size = Number(res.headers.get("content-range")?.split("/")[1]);
+          if (
+            res.status !== 206 ||
+            !(size > 5 && size <= MAX_PDF_BYTES) ||
+            (await res.text()) !== "%PDF-"
+          )
+            throw new Error("Invalid or oversized PDF");
+          parts.push({
+            type: "file",
+            file: { filename: "document.pdf", file_data: url },
+          });
+        }
+        for (const key of m.imageKeys ?? []) {
           const url = await r2.getUrl(key);
           parts.push({ type: "image_url", image_url: { url } });
         }

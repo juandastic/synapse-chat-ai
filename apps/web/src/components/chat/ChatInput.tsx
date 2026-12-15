@@ -12,12 +12,13 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@synapse/backend/api";
 import {
   CHAT_MODELS,
+  MAX_PDF_BYTES,
   DEFAULT_CHAT_MODEL,
   getChatModel,
   type ChatModelOption,
 } from "@synapse/backend/chatModels";
 import { cn } from "@/lib/utils";
-import { Send, ImagePlus, X, Loader2 } from "lucide-react";
+import { Send, Paperclip, FileText, X, Loader2 } from "lucide-react";
 import { useChatContext } from "@/contexts/useChatContext";
 import { useUploadFile } from "@convex-dev/r2/react";
 import { useStreamResponse } from "@/hooks/useStreamResponse";
@@ -29,6 +30,11 @@ const MAX_IMAGES = 4;
 const ACCEPTED_IMAGE_TYPES = "image/jpeg,image/png,image/gif,image/webp";
 const ALLOWED_TYPES = new Set(ACCEPTED_IMAGE_TYPES.split(","));
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+function isPdf(file: File) {
+  return (
+    file.type === "application/pdf" || (!file.type && /\.pdf$/i.test(file.name))
+  );
+}
 
 interface ImagePreview {
   file: File;
@@ -37,6 +43,8 @@ interface ImagePreview {
 }
 
 export function ChatInput() {
+  const [pdf, setPdf] = useState<File | null>(null);
+  const generatePdfUpload = useMutation(api.r2.generatePdfUploadUrl);
   const [content, setContent] = useState("");
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [isSavingModel, setIsSavingModel] = useState(false);
@@ -80,7 +88,9 @@ export function ChatInput() {
       }
     })();
   const needsVision = images.length > 0 || capabilities?.hasImages === true;
-  const incompatibleModel = needsVision && !selectedModel.images;
+  const pdfMismatch = !!pdf && capabilities?.acceptsPdf === false;
+  const incompatibleModel =
+    pdfMismatch || (needsVision && !selectedModel.images);
   const { t } = useTranslation("chat");
 
   // Usage limits
@@ -131,8 +141,23 @@ export function ChatInput() {
     }
   }, []);
 
-  const processAndAddImages = useCallback(
+  const addFiles = useCallback(
     (files: File[]) => {
+      if (isSubmitting) return;
+      const documents = files.filter(isPdf);
+      if (documents.length) {
+        const file = documents[0];
+        if (documents.length > 1 || pdf) {
+          setError(t("chatInput.pdfLimit"));
+          return;
+        }
+        if (!file.size || file.size > MAX_PDF_BYTES) {
+          setError(t("chatInput.pdfInvalid"));
+          return;
+        }
+        setError(null);
+        setPdf(file);
+      }
       const imageFiles = files.filter((f) => ALLOWED_TYPES.has(f.type));
       if (imageFiles.length === 0) return;
 
@@ -175,19 +200,19 @@ export function ChatInput() {
         });
       }
     },
-    [t, releasePreview],
+    [t, releasePreview, pdf, isSubmitting],
   );
 
-  const handleAddImages = useCallback(
+  const handleAddFiles = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
       const fileList = e.target.files;
       if (!fileList || fileList.length === 0) return;
 
       const filesArray = Array.from(fileList);
       e.target.value = ""; // allow re-selecting same file
-      processAndAddImages(filesArray);
+      addFiles(filesArray);
     },
-    [processAndAddImages],
+    [addFiles],
   );
 
   const handleRemoveImage = useCallback(
@@ -207,7 +232,7 @@ export function ChatInput() {
     const trimmedContent = content.trim();
     const hasImages = images.length > 0;
 
-    if (!trimmedContent && !hasImages) return;
+    if (!trimmedContent && !hasImages && !pdf) return;
     if (
       isSubmitting ||
       isSavingModel ||
@@ -222,6 +247,7 @@ export function ChatInput() {
     setError(null);
 
     const savedContent = content;
+    setPdf(null);
     const savedImages = [...images];
 
     // Optimistic clear — restored on error
@@ -232,6 +258,22 @@ export function ChatInput() {
     }
 
     try {
+      let attachment;
+      if (pdf) {
+        setIsUploading(true);
+        const { key, url } = await generatePdfUpload({});
+        const response = await fetch(url, {
+          method: "PUT",
+          headers: { "Content-Type": "application/pdf" },
+          body: pdf,
+        });
+        if (!response.ok) throw new Error(t("chatInput.pdfUploadFailed"));
+        attachment = {
+          key,
+          name: (pdf.name.trim() || "document.pdf").slice(0, 255),
+        };
+        setIsUploading(false);
+      }
       let imageKeys: string[] | undefined;
       if (hasImages) {
         setIsUploading(true);
@@ -243,6 +285,7 @@ export function ChatInput() {
       const result = await sendMessage({
         threadId,
         content: trimmedContent,
+        ...(attachment && { pdf: attachment }),
         ...(imageKeys && imageKeys.length > 0 ? { imageKeys } : {}),
       });
 
@@ -250,6 +293,7 @@ export function ChatInput() {
       startStreaming(result.assistantMessageId);
       void streamResponse(result.assistantMessageId, result.sessionId);
     } catch (err) {
+      setPdf(pdf);
       setContent(savedContent);
       setImages(savedImages);
       setIsUploading(false);
@@ -263,6 +307,8 @@ export function ChatInput() {
     }
   }, [
     content,
+    pdf,
+    generatePdfUpload,
     images,
     isSubmitting,
     isSavingModel,
@@ -274,6 +320,7 @@ export function ChatInput() {
     sendMessage,
     threadId,
     uploadFile,
+    t,
     startStreaming,
     streamResponse,
   ]);
@@ -297,15 +344,15 @@ export function ChatInput() {
       const files = e.clipboardData?.files;
       if (!files?.length) return;
 
-      const imageFiles = Array.from(files).filter((f) =>
-        ALLOWED_TYPES.has(f.type),
+      const attachments = Array.from(files).filter(
+        (f) => ALLOWED_TYPES.has(f.type) || isPdf(f),
       );
-      if (imageFiles.length > 0) {
+      if (attachments.length > 0) {
         e.preventDefault();
-        processAndAddImages(imageFiles);
+        addFiles(attachments);
       }
     },
-    [processAndAddImages],
+    [addFiles],
   );
 
   const dragCounterRef = useRef(0);
@@ -341,24 +388,19 @@ export function ChatInput() {
       const files = e.dataTransfer?.files;
       if (!files?.length) return;
 
-      const imageFiles = Array.from(files).filter((f) =>
-        ALLOWED_TYPES.has(f.type),
-      );
-      if (imageFiles.length > 0) {
-        processAndAddImages(imageFiles);
-      }
+      addFiles(Array.from(files));
     },
-    [processAndAddImages],
+    [addFiles],
   );
 
   const baseDisabled =
     isSubmitting || isSavingModel || isGenerating || isAtLimit;
   const isDisabled = baseDisabled || voiceBusy;
   const canSubmit =
-    (content.trim().length > 0 || images.length > 0) &&
+    (content.trim().length > 0 || images.length > 0 || !!pdf) &&
     !isDisabled &&
     !incompatibleModel;
-  const canAttach = images.length < MAX_IMAGES && !isDisabled;
+  const canAttach = (images.length < MAX_IMAGES || !pdf) && !isDisabled;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-4">
@@ -376,11 +418,11 @@ export function ChatInput() {
         <input
           ref={fileInputRef}
           type="file"
-          accept={ACCEPTED_IMAGE_TYPES}
+          accept={`${ACCEPTED_IMAGE_TYPES},application/pdf,.pdf`}
           multiple
           aria-label={t("chatInput.attachImages")}
           className="absolute h-0 w-0 overflow-hidden opacity-0"
-          onChange={handleAddImages}
+          onChange={handleAddFiles}
           tabIndex={-1}
         />
 
@@ -419,6 +461,27 @@ export function ChatInput() {
           onBusyChange={setVoiceBusy}
         />
 
+        {pdf && (
+          <div className="mx-4 mb-2 flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-xl border border-border bg-muted/40 px-3 py-2">
+            <FileText className="h-5 w-5 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{pdf.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {t("chatInput.pdfTurn")}
+              </p>
+            </div>
+            <button
+              className="rounded-full p-1 text-muted-foreground hover:bg-muted"
+              aria-label={t("chatInput.removePdf")}
+              onClick={() => {
+                setPdf(null);
+                setError(null);
+              }}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {images.length > 0 && (
           <div className="flex gap-2 overflow-x-auto px-4 py-2">
             {images.map((img) => (
@@ -461,7 +524,7 @@ export function ChatInput() {
                   : t("chatInput.maxImages", { count: MAX_IMAGES })
               }
             >
-              <ImagePlus className="h-5 w-5" />
+              <Paperclip className="h-5 w-5" />
             </button>
 
             {chatSettings?.modelSelectorEnabled && (
@@ -550,7 +613,7 @@ export function ChatInput() {
           {error}
         </p>
       )}
-      {chatSettings?.modelSelectorEnabled && incompatibleModel && (
+      {incompatibleModel && (
         <p
           className={cn(
             "mt-2 text-center text-xs",
@@ -558,7 +621,11 @@ export function ChatInput() {
           )}
           role={incompatibleModel ? "alert" : undefined}
         >
-          {t("modelSelector.imagesNotice")}
+          {t(
+            pdfMismatch
+              ? "chatInput.pdfMismatch"
+              : "modelSelector.imagesNotice",
+          )}
         </p>
       )}
 

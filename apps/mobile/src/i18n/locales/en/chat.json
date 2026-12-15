@@ -69,7 +69,13 @@
     "modelCheckingImages": "Checking context images…",
     "modelImageMismatch": "Choose a model that supports images to send.",
     "modelEditingHint": "Editing keeps the original model.",
-    "modelSaveFailed": "Could not save the model. Try again."
+    "modelSaveFailed": "Could not save the model. Try again.",
+    "attachPdf": "Attach PDF",
+    "removePdf": "Remove PDF",
+    "pdfMismatch": "This model does not support PDFs. Remove the file to continue.",
+    "pdfTurn": "PDF · Only for this question",
+    "pdfInvalid": "Choose a valid PDF up to 10 MB.",
+    "pdfUploadFailed": "Could not upload the PDF. Try again."
   },
   "messageItem": {
     "error": "Error",

@@ -50,7 +50,9 @@ export function MessageActions({ message, onClose }: MessageActionsProps) {
       lastAssistantMessage.completedAt !== undefined;
     const hasImages = (candidate?.imageKeys?.length ?? 0) > 0;
 
-    return isLatestCompletedPair && !hasImages ? candidate : null;
+    return isLatestCompletedPair && !hasImages && !candidate?.pdf
+      ? candidate
+      : null;
   }, [isUser, message, messages]);
 
   const handleReport = useCallback(() => {

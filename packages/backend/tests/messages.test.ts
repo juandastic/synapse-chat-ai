@@ -64,7 +64,7 @@ describe("message lifecycle", () => {
       await f.owner.query(api.messages.getModelCapabilities, {
         threadId: f.threadId,
       }),
-    ).toEqual({ hasImages: true });
+    ).toEqual({ hasImages: true, acceptsPdf: true });
   });
 
   it("queries isolate threads and return the newest page in chronological order", async () => {

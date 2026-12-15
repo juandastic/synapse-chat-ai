@@ -15,11 +15,14 @@ import { useTranslation } from "react-i18next";
 import { api } from "@synapse/backend/api";
 import {
   CHAT_MODELS,
+  MAX_PDF_BYTES,
   DEFAULT_CHAT_MODEL,
   type ChatModelOption,
 } from "@synapse/backend/chatModels";
 import { Id } from "@synapse/backend/dataModel";
-import { Send, ImagePlus, Pencil, X } from "lucide-react-native";
+import { File } from "expo-file-system";
+import { fetch as expoFetch } from "expo/fetch";
+import { Send, ImagePlus, FileText, Pencil, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { impactFeedback } from "../lib/haptics";
 import { captureError } from "../lib/analytics";
@@ -42,6 +45,8 @@ interface ChatInputProps {
 }
 
 export function ChatInput({ threadId }: ChatInputProps) {
+  const [pdf, setPdf] = useState<File | null>(null);
+  const generatePdfUpload = useMutation(api.r2.generatePdfUploadUrl);
   const [content, setContent] = useState("");
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -90,10 +95,30 @@ export function ChatInput({ threadId }: ChatInputProps) {
     DEFAULT_CHAT_MODEL;
   const contextHasImages =
     modelCapabilities?.hasImages === true || images.length > 0;
+  const pdfMismatch = !!pdf && modelCapabilities?.acceptsPdf === false;
   const modelUnavailable =
     !editingMessage &&
-    !activeModel.images &&
-    (contextHasImages || modelCapabilities === undefined);
+    (pdfMismatch ||
+      (!activeModel.images &&
+        (contextHasImages || modelCapabilities === undefined)));
+
+  async function pickPdf() {
+    setError(null);
+    try {
+      const picked = await File.pickFileAsync({
+        mimeTypes: ["application/pdf"],
+      });
+      if (picked.canceled) return;
+      const file = picked.result;
+      if (file.size > MAX_PDF_BYTES || !file.size) {
+        setError(t("chatInput.pdfInvalid"));
+        return;
+      }
+      setPdf(file);
+    } catch {
+      setError(t("chatInput.pdfInvalid"));
+    }
+  }
 
   const handleSelectModel = async (model: string) => {
     setIsSavingModel(true);
@@ -113,6 +138,7 @@ export function ChatInput({ threadId }: ChatInputProps) {
     if (!editingMessage) return;
 
     setContent(editingMessage.content);
+    setPdf(null);
     clearImages();
     setError(null);
 
@@ -124,7 +150,7 @@ export function ChatInput({ threadId }: ChatInputProps) {
     const trimmedContent = content.trim();
     const hasImages = images.length > 0;
 
-    if (!trimmedContent && !hasImages) return;
+    if (!trimmedContent && !hasImages && !pdf) return;
     if (
       isSubmitting ||
       isSavingModel ||
@@ -139,6 +165,7 @@ export function ChatInput({ threadId }: ChatInputProps) {
     impactFeedback("light");
 
     const savedContent = content;
+    setPdf(null);
     const savedImages = [...images];
 
     // Optimistic clear
@@ -146,6 +173,23 @@ export function ChatInput({ threadId }: ChatInputProps) {
     clearImages();
 
     try {
+      let attachment;
+      if (pdf) {
+        setIsUploading(true);
+        const { key, url } = await generatePdfUpload({});
+        const response = await expoFetch(url, {
+          method: "PUT",
+          headers: { "Content-Type": "application/pdf" },
+          // expo/fetch overrides the MIME header for File bodies.
+          body: await pdf.bytes(),
+        });
+        if (!response.ok) throw new Error(t("chatInput.pdfUploadFailed"));
+        attachment = {
+          key,
+          name: (pdf.name.trim() || "document.pdf").slice(0, 255),
+        };
+        setIsUploading(false);
+      }
       let imageKeys: string[] | undefined;
       if (hasImages) {
         setIsUploading(true);
@@ -210,6 +254,7 @@ export function ChatInput({ threadId }: ChatInputProps) {
         : await sendMessage({
             threadId,
             content: trimmedContent,
+            ...(attachment && { pdf: attachment }),
             ...(imageKeys && imageKeys.length > 0 ? { imageKeys } : {}),
           });
 
@@ -227,6 +272,7 @@ export function ChatInput({ threadId }: ChatInputProps) {
       startStreaming(result.assistantMessageId);
       void streamResponse(result.assistantMessageId, result.sessionId);
     } catch (err) {
+      setPdf(pdf);
       setContent(savedContent);
       restoreImages(savedImages);
       setIsUploading(false);
@@ -257,6 +303,8 @@ export function ChatInput({ threadId }: ChatInputProps) {
     }
   }, [
     content,
+    pdf,
+    generatePdfUpload,
     images,
     isSubmitting,
     voiceBusy,
@@ -296,7 +344,7 @@ export function ChatInput({ threadId }: ChatInputProps) {
     isSubmitting || isSavingModel || isGenerating || isAtLimit;
   const isDisabled = baseDisabled || voiceBusy;
   const canSubmit =
-    (content.trim().length > 0 || images.length > 0) &&
+    (content.trim().length > 0 || images.length > 0 || !!pdf) &&
     !isDisabled &&
     !modelUnavailable;
   const canAttach = !editingMessage && images.length < maxImages && !isDisabled;
@@ -477,6 +525,32 @@ export function ChatInput({ threadId }: ChatInputProps) {
           </View>
         )}
 
+        {pdf && (
+          <View style={s.editingBar}>
+            <FileText size={18} color={colors.accent} />
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ color: colors.ink }}>
+                {pdf.name || "document.pdf"}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: pdfMismatch ? colors.error : colors.inkMuted,
+                }}
+              >
+                {t(pdfMismatch ? "chatInput.pdfMismatch" : "chatInput.pdfTurn")}
+              </Text>
+            </View>
+            <Pressable
+              style={s.cancelEditingButton}
+              onPress={() => setPdf(null)}
+              accessibilityLabel={t("chatInput.removePdf")}
+            >
+              <X size={18} color={colors.inkMuted} />
+            </Pressable>
+          </View>
+        )}
+
         {/* Image previews */}
         {images.length > 0 && (
           <ScrollView
@@ -523,6 +597,19 @@ export function ChatInput({ threadId }: ChatInputProps) {
             />
           </Pressable>
 
+          {!editingMessage && !pdf && (
+            <Pressable
+              style={s.attachButton}
+              onPress={pickPdf}
+              disabled={isDisabled}
+              accessibilityLabel={t("chatInput.attachPdf")}
+            >
+              <FileText
+                size={20}
+                color={isDisabled ? colors.rule : colors.inkMuted}
+              />
+            </Pressable>
+          )}
           <TextInput
             ref={textInputRef}
             style={s.textInput}
@@ -583,7 +670,7 @@ export function ChatInput({ threadId }: ChatInputProps) {
                 disabled={isDisabled}
               />
             )}
-            {(editingMessage || modelUnavailable) && (
+            {(editingMessage || (modelUnavailable && !pdfMismatch)) && (
               <Text style={s.modelHint}>
                 {t(
                   editingMessage

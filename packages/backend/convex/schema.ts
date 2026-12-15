@@ -3,6 +3,8 @@ import { v } from "convex/values";
 import { generationConfigValidator, promptSnapshotValidator } from "./prompts";
 import { CHAT_MODELS, LEGACY_CHAT_MODELS } from "./chatModels";
 
+export const pdfValidator = v.object({ key: v.string(), name: v.string() });
+
 export default defineSchema({
   // ===========================================================================
   // Users
@@ -155,6 +157,9 @@ export default defineSchema({
     content: v.string(),
     /** R2 keys — user messages only */
     imageKeys: v.optional(v.array(v.string())),
+    pdf: v.optional(pdfValidator),
+    /** Only this assistant generation (or its retry) can include the PDF. */
+    pdfMessageId: v.optional(v.id("messages")),
     /** "error" = generation failed */
     type: v.union(v.literal("text"), v.literal("error")),
     /** undefined while still streaming */

@@ -5,6 +5,7 @@ import { getFunctionName } from "convex/server";
 import { ChatInput } from "./ChatInput";
 
 const f = vi.hoisted(() => ({
+  generatePdf: vi.fn(),
   send: vi.fn(),
   saveModel: vi.fn(),
   upload: vi.fn(),
@@ -35,11 +36,15 @@ const f = vi.hoisted(() => ({
     resetInfo: "midnight UTC",
     contactInfo: { x: "https://example.com", email: "test@example.com" },
   },
-  capabilities: { hasImages: false },
+  capabilities: { hasImages: false, acceptsPdf: true },
 }));
 vi.mock("convex/react", () => ({
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) =>
-    getFunctionName(fn) === "messages:send" ? f.send : f.saveModel,
+    getFunctionName(fn) === "messages:send"
+      ? f.send
+      : getFunctionName(fn) === "r2:generatePdfUploadUrl"
+        ? f.generatePdf
+        : f.saveModel,
   useQuery: (fn: Parameters<typeof getFunctionName>[0]) =>
     ({
       "users:getChatSettings": f.settings,
@@ -75,7 +80,7 @@ beforeEach(() => {
     models: [],
   };
   f.usage.dailyMessages = { used: 0, limit: 10 };
-  f.capabilities = { hasImages: false };
+  f.capabilities = { hasImages: false, acceptsPdf: true };
   f.send.mockResolvedValue({
     assistantMessageId: "assistant",
     sessionId: "session",
@@ -277,4 +282,55 @@ it("releases attachment previews on unmount", async () => {
   );
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo");
+});
+
+it("uploads the original PDF, restores a failed upload and clears it after sending", async () => {
+  const user = userEvent.setup();
+  render(<ChatInput />);
+  const pdf = new File(["%PDF-1.7"], "report.pdf", { type: "application/pdf" });
+  f.generatePdf.mockResolvedValue({
+    key: "pdf/owner/file.pdf",
+    url: "https://storage.invalid/upload",
+  });
+  const put = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false })
+    .mockResolvedValueOnce({ ok: true });
+  vi.stubGlobal("fetch", put);
+  await user.upload(
+    screen.getByLabelText("chatInput.attachImages", { selector: "input" }),
+    pdf,
+  );
+  await user.click(sendButton());
+  expect(
+    await screen.findByText("chatInput.pdfUploadFailed"),
+  ).toBeInTheDocument();
+  expect(screen.getByText("report.pdf")).toBeInTheDocument();
+  expect(f.send).not.toHaveBeenCalled();
+  await user.click(sendButton());
+  expect(put).toHaveBeenCalledWith(
+    "https://storage.invalid/upload",
+    expect.objectContaining({ method: "PUT", body: pdf }),
+  );
+  expect(f.send).toHaveBeenCalledWith({
+    threadId: "thread",
+    content: "",
+    pdf: { key: "pdf/owner/file.pdf", name: "report.pdf" },
+  });
+  expect(screen.queryByText("report.pdf")).toBeNull();
+});
+
+it("prevents upload on models without native PDF support", async () => {
+  f.capabilities.acceptsPdf = false;
+  const user = userEvent.setup();
+  render(<ChatInput />);
+  fireEvent.drop(editor(), {
+    dataTransfer: {
+      files: [new File(["abc"], "file.pdf", { type: "application/pdf" })],
+    },
+  });
+  expect(sendButton()).toBeDisabled();
+  expect(screen.getByText("chatInput.pdfMismatch")).toBeInTheDocument();
+  await user.click(screen.getByLabelText("chatInput.removePdf"));
+  expect(screen.queryByText("file.pdf")).toBeNull();
 });

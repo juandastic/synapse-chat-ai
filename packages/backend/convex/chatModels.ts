@@ -14,6 +14,7 @@ export const CHAT_MODELS = [
     provider: "openrouter",
     reasoning: "medium",
     images: true,
+    pdf: true,
   },
   {
     id: "gemini-4-neon",
@@ -21,6 +22,7 @@ export const CHAT_MODELS = [
     provider: "vertex",
     reasoning: "high",
     images: true,
+    pdf: true,
   },
   {
     id: "openai/gpt-6.1-sol",
@@ -28,6 +30,7 @@ export const CHAT_MODELS = [
     provider: "openrouter",
     reasoning: "high",
     images: true,
+    pdf: true,
   },
   {
     id: "anthropic/claude-sonnet-5.5",
@@ -35,6 +38,7 @@ export const CHAT_MODELS = [
     provider: "openrouter",
     reasoning: "high",
     images: true,
+    pdf: true,
   },
   {
     id: "qwen/qwen3.8-27b",
@@ -42,6 +46,7 @@ export const CHAT_MODELS = [
     provider: "openrouter",
     reasoning: "high",
     images: true,
+    pdf: false,
   },
   {
     id: "moonshotai/kimi-k2.6",
@@ -49,6 +54,7 @@ export const CHAT_MODELS = [
     provider: "openrouter",
     reasoning: "thinking",
     images: true,
+    pdf: false,
   },
 ] as const;
 
@@ -63,6 +69,7 @@ export const LEGACY_CHAT_MODELS = [
     provider: "openrouter",
     reasoning: "high",
     images: true,
+    pdf: false,
   },
   {
     id: "gemini-4-argon",
@@ -70,6 +77,7 @@ export const LEGACY_CHAT_MODELS = [
     provider: "vertex",
     reasoning: "default",
     images: true,
+    pdf: true,
   },
   {
     id: "gemini-3.1-pro-preview",
@@ -77,6 +85,7 @@ export const LEGACY_CHAT_MODELS = [
     provider: "vertex",
     reasoning: "default",
     images: true,
+    pdf: true,
   },
   {
     id: "gemini-4-hydrogen",
@@ -84,6 +93,7 @@ export const LEGACY_CHAT_MODELS = [
     provider: "vertex",
     reasoning: "medium",
     images: true,
+    pdf: true,
   },
 ] as const;
 
@@ -115,3 +125,5 @@ export function getSavedChatModel(id: string = DEFAULT_CHAT_MODEL.id) {
     LEGACY_CHAT_MODELS.find((entry) => entry.id === id) ?? getChatModel(id)
   );
 }
+
+export const MAX_PDF_BYTES = 10 * 1024 * 1024;

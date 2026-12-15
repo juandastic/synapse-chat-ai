@@ -372,6 +372,11 @@ export const MessageItem = memo(function MessageItem({
 
   const bubbleContent = (
     <>
+      {isUser && message.pdf && (
+        <Text numberOfLines={1} style={[s.userText, { fontWeight: "600" }]}>
+          PDF · {message.pdf.name}
+        </Text>
+      )}
       {/* Images */}
       {hasImages && (
         <View
@@ -395,7 +400,7 @@ export const MessageItem = memo(function MessageItem({
           <PulsingDot delay={200} dotStyle={s.dot} />
           <PulsingDot delay={400} dotStyle={s.dot} />
         </View>
-      ) : isEmpty && hasImages ? null : isUser ? (
+      ) : isEmpty && (hasImages || message.pdf) ? null : isUser ? (
         <Text style={s.userText}>{message.content}</Text>
       ) : isStreaming ? (
         <StreamingText content={message.content || ""} />
@@ -459,7 +464,7 @@ export const MessageItem = memo(function MessageItem({
       )}
 
       {/* Timestamp */}
-      {(!isEmpty || hasImages) && (
+      {(!isEmpty || hasImages || message.pdf) && (
         <View style={[s.metaRow, isUser ? s.metaRowUser : s.metaRowAssistant]}>
           <Text
             style={[
