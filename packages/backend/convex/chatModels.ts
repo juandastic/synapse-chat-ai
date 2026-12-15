@@ -9,6 +9,13 @@ export interface ChatModelOption {
 /** Assignable chat choices. Google and memory processing keep their Vertex clients. */
 export const CHAT_MODELS = [
   {
+    id: "openai/gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    provider: "openrouter",
+    reasoning: "medium",
+    images: true,
+  },
+  {
     id: "gemini-4-neon",
     name: "Gemini 4 Neon",
     provider: "vertex",

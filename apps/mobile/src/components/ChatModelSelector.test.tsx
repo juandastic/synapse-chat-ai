@@ -33,14 +33,14 @@ const props = {
 
 it("opens model choices, persists a choice and closes the selector", async () => {
   const view = await render(<ChatModelSelector {...props} />);
-  expect(screen.getByText("Gemini 4 Neon")).toBeTruthy();
+  expect(screen.getByText("GPT-6.3 Astra")).toBeTruthy();
   expect(props.onSelect).not.toHaveBeenCalled();
   expect(screen.queryByRole("radio", { name: /Kimi/ })).toBeNull();
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
   );
-  const neon = screen.getByRole("radio", { name: /Gemini 4 Neon/ });
-  expect(neon.props.accessibilityState.checked).toBe(true);
+  const astra = screen.getByRole("radio", { name: /GPT-6.3 Astra/ });
+  expect(astra.props.accessibilityState.checked).toBe(true);
   expect(screen.queryByRole("radio", { name: /Gemini 4 Argon/ })).toBeNull();
   expect(screen.queryByRole("radio", { name: /Gemini 3.1 Pro/ })).toBeNull();
   await fireEvent.press(screen.getByRole("radio", { name: /Kimi/ }));

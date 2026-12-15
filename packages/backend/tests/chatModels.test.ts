@@ -7,13 +7,18 @@ import {
 import { api, internal, chatFixture } from "./helpers";
 
 describe("model assignment and blind evaluation", () => {
-  it("defaults to Gemini 4 Neon, retires Argon, and rejects unapproved IDs", () => {
+  it("defaults to GPT-6.3 Astra Medium, retires Argon, and rejects unapproved IDs", () => {
     expect(getChatModel()).toEqual(DEFAULT_CHAT_MODEL);
-    expect(getChatModel().id).toBe("gemini-4-neon");
+    expect(getChatModel()).toMatchObject({
+      id: "openai/gpt-6.3-astra",
+      provider: "openrouter",
+      reasoning: "medium",
+      images: true,
+    });
     expect(CHAT_MODELS.map((model) => model.id)).not.toContain(
       "gemini-4-argon",
     );
-    expect(getChatModel("gemini-4-argon").id).toBe("gemini-4-neon");
+    expect(getChatModel("gemini-4-argon")).toEqual(DEFAULT_CHAT_MODEL);
     expect(getChatModel("gemini-4-hydrogen")).toEqual(DEFAULT_CHAT_MODEL);
     expect(CHAT_MODELS.map((m) => m.id)).not.toContain("gemini-4-hydrogen");
     expect(getChatModel("gemini-4-neon")).toMatchObject({
@@ -43,28 +48,32 @@ describe("model assignment and blind evaluation", () => {
     ["gemini-4-argon", true],
     ["gemini-4-hydrogen", false],
     ["gemini-4-hydrogen", true],
+    ["openai/gpt-6.3-astra", false],
+    ["openai/gpt-6.3-astra", true],
     ["gemini-4-neon", false],
     ["gemini-4-neon", true],
   ] as const)(
-    "uses Neon on new turns for stored %s with selector visibility %s",
+    "selects the correct model on new turns for stored %s with selector visibility %s",
     async (chatModel, modelSelectorEnabled) => {
+      const expected =
+        chatModel === "gemini-4-neon"
+          ? getChatModel("gemini-4-neon")
+          : DEFAULT_CHAT_MODEL;
       const f = await chatFixture({
         chatModel,
         modelSelectorEnabled,
       });
       expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
         modelSelectorEnabled,
-        model: modelSelectorEnabled ? "gemini-4-neon" : null,
-        selectedModel: modelSelectorEnabled
-          ? getChatModel("gemini-4-neon")
-          : null,
+        model: modelSelectorEnabled ? expected.id : null,
+        selectedModel: modelSelectorEnabled ? expected : null,
         models: modelSelectorEnabled ? [...CHAT_MODELS] : [],
       });
       const turn = await f.send();
       expect(
         (await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId)))
           ?.generationTarget,
-      ).toEqual({ provider: "vertex", model: "gemini-4-neon" });
+      ).toEqual({ provider: expected.provider, model: expected.id });
     },
   );
 
@@ -135,12 +144,11 @@ describe("model assignment and blind evaluation", () => {
     async ({ model, provider, assignment }) => {
       const f = await chatFixture({ chatModel: assignment });
       const turn = await f.send();
-      const expectedTarget = {
-        provider,
-        model: ["gemini-4-hydrogen", "gemini-4-argon"].includes(model)
-          ? "gemini-4-neon"
-          : model,
-      };
+      const expectedTarget = ["gemini-4-hydrogen", "gemini-4-argon"].includes(
+        model,
+      )
+        ? { provider: "openrouter", model: "openai/gpt-6.3-astra" }
+        : { provider, model };
       const originalTarget = {
         provider,
         model,
@@ -278,13 +286,13 @@ describe("model assignment and blind evaluation", () => {
     for (const model of ["gemini-4-argon", "gemini-4-hydrogen"]) {
       await f.owner.mutation(api.users.setChatModel, { model });
       expect((await f.t.run((ctx) => ctx.db.get(f.userId)))?.chatModel).toBe(
-        "gemini-4-neon",
+        "openai/gpt-6.3-astra",
       );
     }
     expect(await f.owner.query(api.users.getChatSettings, {})).toEqual({
       modelSelectorEnabled: true,
-      model: "gemini-4-neon",
-      selectedModel: getChatModel("gemini-4-neon"),
+      model: "openai/gpt-6.3-astra",
+      selectedModel: getChatModel("openai/gpt-6.3-astra"),
       models: [...CHAT_MODELS],
     });
     await expect(
@@ -295,12 +303,12 @@ describe("model assignment and blind evaluation", () => {
       modelSelectorEnabled: false,
     });
     expect((await f.t.run((ctx) => ctx.db.get(f.userId)))?.chatModel).toBe(
-      "gemini-4-neon",
+      "openai/gpt-6.3-astra",
     );
     const turn = await f.send("What is in this photo?", ["photo.png"]);
     expect(
       (await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId)))
         ?.generationTarget?.model,
-    ).toBe("gemini-4-neon");
+    ).toBe("openai/gpt-6.3-astra");
   });
 });
