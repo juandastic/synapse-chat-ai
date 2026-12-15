@@ -198,11 +198,11 @@ it("keeps blind model assignments hidden and visible selections persist", async 
   expect(
     screen.queryByRole("option", { name: "Gemini 4 Argon" }),
   ).not.toBeInTheDocument();
-  await user.selectOptions(selector, "gemini-4-hydrogen");
-  expect(f.saveModel).toHaveBeenCalledWith({ model: "gemini-4-hydrogen" });
-  f.settings.model = "gemini-4-hydrogen";
+  await user.selectOptions(selector, "gemini-4-neon");
+  expect(f.saveModel).toHaveBeenCalledWith({ model: "gemini-4-neon" });
+  f.settings.model = "gemini-4-neon";
   view.rerender(<ChatInput />);
-  expect(selector).toHaveValue("gemini-4-hydrogen");
+  expect(selector).toHaveValue("gemini-4-neon");
   expect(
     screen.queryByRole("option", { name: "Gemini 3.1 Pro" }),
   ).not.toBeInTheDocument();

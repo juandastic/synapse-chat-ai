@@ -33,14 +33,14 @@ const props = {
 
 it("opens model choices, persists a choice and closes the selector", async () => {
   const view = await render(<ChatModelSelector {...props} />);
-  expect(screen.getByText("Gemini 4 Hydrogen")).toBeTruthy();
+  expect(screen.getByText("Gemini 4 Neon")).toBeTruthy();
   expect(props.onSelect).not.toHaveBeenCalled();
   expect(screen.queryByRole("radio", { name: /Kimi/ })).toBeNull();
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
   );
-  const hydrogen = screen.getByRole("radio", { name: /Gemini 4 Hydrogen/ });
-  expect(hydrogen.props.accessibilityState.checked).toBe(true);
+  const neon = screen.getByRole("radio", { name: /Gemini 4 Neon/ });
+  expect(neon.props.accessibilityState.checked).toBe(true);
   expect(screen.queryByRole("radio", { name: /Gemini 4 Argon/ })).toBeNull();
   expect(screen.queryByRole("radio", { name: /Gemini 3.1 Pro/ })).toBeNull();
   await fireEvent.press(screen.getByRole("radio", { name: /Kimi/ }));
@@ -52,11 +52,9 @@ it("opens model choices, persists a choice and closes the selector", async () =>
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
   );
-  await fireEvent.press(
-    screen.getByRole("radio", { name: /Gemini 4 Hydrogen/ }),
-  );
-  expect(props.onSelect).toHaveBeenCalledWith("gemini-4-hydrogen");
-  expect(screen.queryByRole("radio", { name: /Gemini 4 Hydrogen/ })).toBeNull();
+  await fireEvent.press(screen.getByRole("radio", { name: /Gemini 4 Neon/ }));
+  expect(props.onSelect).toHaveBeenCalledWith("gemini-4-neon");
+  expect(screen.queryByRole("radio", { name: /Gemini 4 Neon/ })).toBeNull();
 });
 
 it("cannot open while disabled and closes an open sheet when generation starts", async () => {

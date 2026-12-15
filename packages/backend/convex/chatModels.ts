@@ -9,10 +9,10 @@ export interface ChatModelOption {
 /** Assignable chat choices. Google and memory processing keep their Vertex clients. */
 export const CHAT_MODELS = [
   {
-    id: "gemini-4-hydrogen",
-    name: "Gemini 4 Hydrogen",
+    id: "gemini-4-neon",
+    name: "Gemini 4 Neon",
     provider: "vertex",
-    reasoning: "medium",
+    reasoning: "high",
     images: true,
   },
   {
@@ -71,11 +71,22 @@ export const LEGACY_CHAT_MODELS = [
     reasoning: "default",
     images: true,
   },
+  {
+    id: "gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
+    provider: "vertex",
+    reasoning: "medium",
+    images: true,
+  },
 ] as const;
 
+function retiredGemini(id: string) {
+  return id === "gemini-4-hydrogen" || id === "gemini-4-argon";
+}
+
 export function getChatModel(id: string = DEFAULT_CHAT_MODEL.id) {
-  // Older clients or stored assignments can still reference retired Argon.
-  const selectedId = id === "gemini-4-argon" ? "gemini-4-hydrogen" : id;
+  // Old clients and stored assignments can still request retired Gemini models.
+  const selectedId = retiredGemini(id) ? DEFAULT_CHAT_MODEL.id : id;
   const model =
     CHAT_MODELS.find((entry) => entry.id === selectedId) ??
     (selectedId === "gemini-3.1-pro-preview"
@@ -92,6 +103,7 @@ export function getAssignedChatModel(id: string = DEFAULT_CHAT_MODEL.id) {
 }
 
 export function getSavedChatModel(id: string = DEFAULT_CHAT_MODEL.id) {
+  if (retiredGemini(id)) return DEFAULT_CHAT_MODEL;
   return (
     LEGACY_CHAT_MODELS.find((entry) => entry.id === id) ?? getChatModel(id)
   );
