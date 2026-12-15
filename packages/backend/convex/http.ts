@@ -1,3 +1,4 @@
+import type { PreviousSession } from "./sessions";
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -140,6 +141,7 @@ http.route({
 
     // ── Prepare context (Node.js action — resolves R2 image URLs) ────────
     let context: {
+      previousSession?: PreviousSession;
       apiMessages: Array<{
         role: string;
         content: string | Array<Record<string, unknown>>;
@@ -294,6 +296,7 @@ http.route({
             ...(target.provider === "vertex" &&
               cacheName !== undefined && { cache_name: cacheName }),
             messages: apiMessages,
+            previous_session: context.previousSession,
             stream: true,
             user_id: userId,
             session_id: sessionId,

@@ -517,3 +517,107 @@ export const forceClose = mutation({
     };
   },
 });
+
+/** A dated, text-only handoff. Never copy messages into the session snapshot. */
+export type PreviousSession = {
+  session_id: string;
+  pending_ingest: boolean;
+  exchanges: { at_ms: number; user: string; assistant: string }[];
+};
+
+const MAX_GAP_MS = 48 * 60 * 60 * 1000;
+
+export const previousExchanges = internalQuery({
+  args: { sessionId: v.id("sessions") },
+  handler: async (ctx, { sessionId }): Promise<PreviousSession | null> => {
+    const current = await ctx.db.get(sessionId);
+    if (!current) return null;
+    const thread = await ctx.db.get(current.threadId);
+    if (!thread || thread.userId !== current.userId) return null;
+
+    // Anchor to session creation, including on edits and retries. Never reach
+    // forward into a newer session or back past an empty/deleted exchange.
+    const prior = await ctx.db
+      .query("sessions")
+      .withIndex("by_thread_status", (q) =>
+        q
+          .eq("threadId", thread._id)
+          .eq("status", "closed")
+          .lt("_creationTime", current._creationTime),
+      )
+      .order("desc")
+      .first();
+    if (
+      !prior ||
+      prior.userId !== current.userId ||
+      prior.lastMessageAt > current.startedAt ||
+      current.startedAt - prior.lastMessageAt > MAX_GAP_MS ||
+      !prior.promptSnapshot ||
+      !current.promptSnapshot ||
+      prior.promptSnapshot.personaPrompt !==
+        current.promptSnapshot.personaPrompt
+    )
+      return null;
+
+    const rows = await ctx.db
+      .query("messages")
+      .withIndex("by_session", (q) => q.eq("sessionId", prior._id))
+      .order("desc")
+      .take(4);
+    const exchanges: PreviousSession["exchanges"] = [];
+    for (let i = 0; i + 1 < rows.length; i += 2) {
+      const a = rows[i],
+        u = rows[i + 1];
+      if (
+        a.threadId !== thread._id ||
+        u.threadId !== thread._id ||
+        a.role !== "assistant" ||
+        u.role !== "user" ||
+        a.type !== "text" ||
+        u.type !== "text" ||
+        !a.completedAt ||
+        a.completedAt > current.startedAt ||
+        !a.content.trim() ||
+        !u.content.trim() ||
+        current.startedAt - u._creationTime > MAX_GAP_MS ||
+        a.content.length + u.content.length > 30000
+      )
+        break;
+      exchanges.unshift({
+        at_ms: Math.floor(u._creationTime),
+        user: u.content,
+        assistant: a.content,
+      });
+    }
+    if (!exchanges.length) return null;
+
+    // Include queued corrections immediately, before the graph sees them.
+    const correction = await ctx.db
+      .query("cortex_jobs")
+      .withIndex("by_user_type", (q) =>
+        q
+          .eq("userId", current.userId)
+          .eq("type", "correction")
+          .gte("_creationTime", exchanges[0].at_ms),
+      )
+      .first();
+    if (correction) return null;
+    const job = await ctx.db
+      .query("cortex_jobs")
+      .withIndex("by_session", (q) => q.eq("sessionId", prior._id))
+      .order("desc")
+      .first();
+    if (
+      !job ||
+      job.userId !== current.userId ||
+      job.type !== "ingest" ||
+      job.status === "failed"
+    )
+      return null;
+    return {
+      session_id: prior._id,
+      pending_ingest: job.status !== "completed",
+      exchanges,
+    };
+  },
+});

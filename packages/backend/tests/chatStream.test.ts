@@ -16,9 +16,15 @@ async function runStream(
     | "gemini-4-neon"
     | "openai/gpt-6.1-sol",
   responses: Array<string | Uint8Array[]>,
+  previous = false,
 ) {
   vi.stubEnv("SYNAPSE_CORTEX_API_SECRET", "test-secret");
   const f = await chatFixture({ chatModel: model });
+  if (previous) {
+    const earlier = await f.send("What about Tuesday?", ["private.jpg"]);
+    await f.finish(earlier.assistantMessageId, "The deadline?");
+    vi.setSystemTime(Date.now() + 4 * 3600000);
+  }
   const turn = await f.send();
   await f.t.run((ctx) =>
     ctx.db.insert("user_knowledge_cache", {
@@ -190,4 +196,16 @@ it("the HTTP endpoint rejects anonymous and foreign requests before calling Cort
   expect((await f.t.fetch("/chat", init)).status).toBe(401);
   expect((await f.stranger.fetch("/chat", init)).status).toBe(403);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("sends previous exchanges to Cortex separately, without old attachments or search terms in current messages", async () => {
+  const result = await runStream("openai/gpt-6.3-astra", [success], true);
+  expect(result.requests[0]).toMatchObject({
+    model: "openai/gpt-6.3-astra",
+    messages: [{ role: "user", content: "Hello" }],
+    previous_session: {
+      exchanges: [{ user: "What about Tuesday?", assistant: "The deadline?" }],
+    },
+  });
+  expect(JSON.stringify(result.requests[0])).not.toContain("private.jpg");
 });

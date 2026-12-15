@@ -140,6 +140,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_user_status", ["userId", "status"])
+    .index("by_user_type", ["userId", "type"])
     .index("by_session", ["sessionId"])
     .index("by_status", ["status"]),
 

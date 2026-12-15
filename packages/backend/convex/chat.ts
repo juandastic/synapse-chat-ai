@@ -1,5 +1,6 @@
 "use node";
 
+import type { PreviousSession } from "./sessions";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -43,6 +44,7 @@ export const prepareContext = internalAction({
     ctx,
     args,
   ): Promise<{
+    previousSession?: PreviousSession;
     apiMessages: ApiMessage[];
     systemInstruction: string;
     compilation?: string;
@@ -157,6 +159,15 @@ export const prepareContext = internalAction({
       });
     }
 
+    const previousSession = await ctx
+      .runQuery(internal.sessions.previousExchanges, {
+        sessionId: session._id,
+      })
+      .catch(() => {
+        console.warn("[chat.prepareContext] Previous session unavailable");
+        return null;
+      });
+
     const requestId = `gen-${args.sessionId.slice(-6)}-${Date.now().toString(36)}`;
 
     const compilationMetadata =
@@ -185,6 +196,7 @@ export const prepareContext = internalAction({
     });
 
     return {
+      ...(previousSession ? { previousSession } : {}),
       apiMessages,
       systemInstruction,
       compilation: userKnowledge ?? undefined,
