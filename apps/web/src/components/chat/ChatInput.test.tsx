@@ -198,7 +198,14 @@ it("keeps blind model assignments hidden and visible selections persist", async 
   view.rerender(<ChatInput />);
   const selector = screen.getByRole("combobox");
   expect(selector).toHaveValue("gemini-3.1-pro-preview");
-  expect(screen.getByRole("option", { name: "Gemini 3.1 Pro" })).toBeDisabled();
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent),
+  ).toEqual([
+    "Gemini 4 Carbon",
+    "Gemini 4 Neon",
+    "Gemini 3.1 Pro Preview",
+    "GPT-6.3 Astra · Medium",
+  ]);
   expect(f.saveModel).not.toHaveBeenCalled();
   expect(
     screen.queryByRole("option", { name: "Gemini 4 Argon" }),
@@ -208,11 +215,10 @@ it("keeps blind model assignments hidden and visible selections persist", async 
   f.settings.model = "gemini-4-neon";
   view.rerender(<ChatInput />);
   expect(selector).toHaveValue("gemini-4-neon");
-  expect(
-    screen.queryByRole("option", { name: "Gemini 3.1 Pro" }),
-  ).not.toBeInTheDocument();
-  await user.selectOptions(selector, "moonshotai/kimi-k2.6");
-  expect(f.saveModel).toHaveBeenCalledWith({ model: "moonshotai/kimi-k2.6" });
+  await user.selectOptions(selector, "gemini-4-carbon");
+  expect(f.saveModel).toHaveBeenCalledWith({ model: "gemini-4-carbon" });
+  await user.selectOptions(selector, "gemini-3.1-pro-preview");
+  expect(f.saveModel).toHaveBeenCalledWith({ model: "gemini-3.1-pro-preview" });
 });
 
 it("renders models returned by the server catalog without a client bundle update", async () => {

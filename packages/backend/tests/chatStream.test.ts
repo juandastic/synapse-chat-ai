@@ -17,6 +17,7 @@ async function runStream(
   model:
     | "openai/gpt-6.3-astra"
     | "gemini-3.1-pro-preview"
+    | "gemini-4-carbon"
     | "gemini-4-neon"
     | "openai/gpt-6.1-sol",
   responses: Array<string | Uint8Array[]>,
@@ -123,6 +124,7 @@ it("Gemini preserves its Flash fallback and cached-content request", async () =>
 it.each([
   { model: "openai/gpt-6.3-astra" as const, provider: "openrouter" },
   { model: "openai/gpt-6.1-sol" as const, provider: "openrouter" },
+  { model: "gemini-4-carbon" as const, provider: "vertex" },
   { model: "gemini-4-neon" as const, provider: "vertex" },
 ])(
   "$model output persists its model, provider, cost and RAG usage",

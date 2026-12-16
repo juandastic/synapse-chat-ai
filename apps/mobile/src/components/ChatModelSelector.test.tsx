@@ -35,19 +35,22 @@ it("opens model choices, persists a choice and closes the selector", async () =>
   const view = await render(<ChatModelSelector {...props} />);
   expect(screen.getByText("GPT-6.3 Astra")).toBeTruthy();
   expect(props.onSelect).not.toHaveBeenCalled();
-  expect(screen.queryByRole("radio", { name: /Kimi/ })).toBeNull();
+  expect(screen.queryByRole("radio", { name: /Gemini 4 Carbon/ })).toBeNull();
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
   );
   const astra = screen.getByRole("radio", { name: /GPT-6.3 Astra/ });
   expect(astra.props.accessibilityState.checked).toBe(true);
   expect(screen.queryByRole("radio", { name: /Gemini 4 Argon/ })).toBeNull();
-  expect(screen.queryByRole("radio", { name: /Gemini 3.1 Pro/ })).toBeNull();
-  await fireEvent.press(screen.getByRole("radio", { name: /Kimi/ }));
-  expect(props.onSelect).toHaveBeenCalledWith("moonshotai/kimi-k2.6");
-  expect(screen.queryByRole("radio", { name: /Kimi/ })).toBeNull();
+  expect(screen.getAllByRole("radio")).toHaveLength(4);
+  expect(
+    screen.getByRole("radio", { name: /Gemini 3.1 Pro Preview/ }),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByRole("radio", { name: /Gemini 4 Carbon/ }));
+  expect(props.onSelect).toHaveBeenCalledWith("gemini-4-carbon");
+  expect(screen.queryByRole("radio", { name: /Gemini 4 Carbon/ })).toBeNull();
   await view.rerender(
-    <ChatModelSelector {...props} modelId="moonshotai/kimi-k2.6" />,
+    <ChatModelSelector {...props} modelId="gemini-4-carbon" />,
   );
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
@@ -62,14 +65,14 @@ it("cannot open while disabled and closes an open sheet when generation starts",
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
   );
-  expect(screen.queryByRole("radio", { name: /Kimi/ })).toBeNull();
+  expect(screen.queryByRole("radio", { name: /Gemini 4 Carbon/ })).toBeNull();
   await view.rerender(<ChatModelSelector {...props} />);
   await fireEvent.press(
     screen.getByRole("button", { name: "chatInput.chooseModel" }),
   );
-  expect(screen.getByRole("radio", { name: /Kimi/ })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: /Gemini 4 Carbon/ })).toBeTruthy();
   await view.rerender(<ChatModelSelector {...props} disabled />);
-  expect(screen.queryByRole("radio", { name: /Kimi/ })).toBeNull();
+  expect(screen.queryByRole("radio", { name: /Gemini 4 Carbon/ })).toBeNull();
   expect(props.onSelect).not.toHaveBeenCalled();
 });
 

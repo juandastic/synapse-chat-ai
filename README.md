@@ -887,21 +887,12 @@ Synapse uses a **hybrid approach** to inject user knowledge into the AI's contex
 ## User-level chat model configuration
 
 Convex's `users.chatModel` assigns the model for new turns across web and mobile.
-The selector offers Gemini 4 Hydrogen (`gemini-4-hydrogen`) through Google
-(AI Studio primary / Vertex fallback) using medium reasoning. Users without an
-explicit assignment default to `gemini-4-hydrogen`. Stored Argon assignments and
-selections from older clients resolve to Hydrogen for new turns; explicit
-`gemini-3.1-pro-preview` assignments remain supported until changed.
-Existing turns, retries and edits keep their original model. Released clients
-keep their existing catalog until the web/mobile app is updated.
-The active catalog also offers GPT-6.1 Sol, Claude Sonnet 5.5, Qwen3.8 27B,
-and Kimi K2.6 through OpenRouter. All choices support images. Sol, Sonnet and
-Qwen use high reasoning; Kimi uses thinking. Removed model IDs are not selectable.
-Qwen3.8 27B is pinned to OpenRouter's `deepinfra/bf16` endpoint with provider
-fallback disabled, so evaluation uses a consistent provider and precision.
-This tests the open model's behavior; Mac performance and quantized local
-inference still need separate validation. If DeepInfra is unavailable, the
-request reports the error instead of switching providers.
+The selector offers Gemini 4 Carbon, Gemini 4 Neon and Gemini 3.1 Pro Preview
+through Vertex AI, and GPT-6.3 Astra through OpenRouter. All four support
+images and PDF attachments. Astra with medium reasoning is the default for
+new users and replaces retired Argon and Hydrogen targets. Web and mobile
+read the active catalog from Convex. Previously assigned Sol, Sonnet, Qwen
+and Kimi models remain usable for existing assignments and historical turns.
 
 `users.modelSelectorEnabled` defaults to false. With it disabled, the user sees
 no selector or response model labels, and the public profile/settings/message
@@ -918,15 +909,14 @@ mutation `users:setUserChatConfig` with:
 ```json
 {
   "userId": "<user document ID>",
-  "chatModel": "anthropic/claude-sonnet-5.5",
+  "chatModel": "gemini-4-carbon",
   "modelSelectorEnabled": false
 }
 ```
 
 Omitted mutation fields keep their existing values. Available assignment IDs:
-`gemini-4-hydrogen`, `openai/gpt-6.1-sol`,
-`anthropic/claude-sonnet-5.5`, `qwen/qwen3.8-27b`,
-`moonshotai/kimi-k2.6`.
+`gemini-4-carbon`, `gemini-4-neon`, `gemini-3.1-pro-preview`,
+`openai/gpt-6.3-astra`.
 
 Convex freezes the model on each assistant placeholder and authorizes the
 streaming request against that saved target. Changing the user's assignment
@@ -934,7 +924,7 @@ does not change a turn already created. Retries and edits preserve the original
 turn's target. Both providers receive the same persona, session history and
 compiled memories. Cortex performs GraphRAG before selecting the generator.
 OpenRouter failures do not fall back to Gemini. Gemini retains its Flash fallback.
-Argon and Hydrogen use implicit caching. Cortex sends their memory compilation
+Carbon and Neon use implicit caching. Cortex sends their memory compilation
 inline and discards any explicit cache ID from an earlier request.
 
 Stored `qwen/qwen3.8-max-0902` user assignments resolve to 27B for new turns and
@@ -943,7 +933,7 @@ Already-created Max turns, retries and edits keep Max; Cortex retains its
 legacy generation configuration for those turns.
 
 Set `OPEN_ROUTER_API_KEY` in Cortex, never in frontend environment variables.
-Update Cortex before assigning the new Qwen model. OpenRouter does not receive
+OpenRouter does not receive
 Gemini cache IDs or use Google Search grounding. Memory processing, embeddings
 and ingestion keep their existing Google clients.
 

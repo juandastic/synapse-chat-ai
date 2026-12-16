@@ -3,6 +3,7 @@ import {
   CHAT_MODELS,
   DEFAULT_CHAT_MODEL,
   getChatModel,
+  getSavedChatModel,
 } from "../convex/chatModels";
 import { api, internal, chatFixture } from "./helpers";
 
@@ -15,22 +16,24 @@ describe("model assignment and blind evaluation", () => {
       reasoning: "medium",
       images: true,
     });
-    expect(CHAT_MODELS.map((model) => model.id)).not.toContain(
-      "gemini-4-argon",
-    );
+    expect(CHAT_MODELS.map((model) => model.id)).toEqual([
+      "gemini-4-carbon",
+      "gemini-4-neon",
+      "gemini-3.1-pro-preview",
+      "openai/gpt-6.3-astra",
+    ]);
     expect(getChatModel("gemini-4-argon")).toEqual(DEFAULT_CHAT_MODEL);
     expect(getChatModel("gemini-4-hydrogen")).toEqual(DEFAULT_CHAT_MODEL);
-    expect(CHAT_MODELS.map((m) => m.id)).not.toContain("gemini-4-hydrogen");
-    expect(getChatModel("gemini-4-neon")).toMatchObject({
+    expect(getChatModel("gemini-4-carbon")).toMatchObject({
       provider: "vertex",
-      reasoning: "high",
-      images: true,
+      reasoning: "medium",
     });
-    expect(CHAT_MODELS.map((model) => model.id)).not.toContain(
-      "gemini-3.1-pro-preview",
-    );
-    expect(getChatModel("qwen/qwen3.8-27b").reasoning).toBe("high");
+    expect(getChatModel("gemini-4-neon").reasoning).toBe("high");
     for (const id of [
+      "openai/gpt-6.1-sol",
+      "anthropic/claude-sonnet-5.5",
+      "moonshotai/kimi-k2.6",
+      "qwen/qwen3.8-27b",
       "openrouter/auto",
       "qwen/qwen3.7-max",
       "qwen/qwen3.8-max-0902",
@@ -38,8 +41,26 @@ describe("model assignment and blind evaluation", () => {
     ]) {
       expect(() => getChatModel(id)).toThrow(/Unsupported/);
     }
-    expect(CHAT_MODELS.every((model) => model.images)).toBe(true);
+    expect(CHAT_MODELS.every((model) => model.images && model.pdf)).toBe(true);
   });
+
+  it.each(CHAT_MODELS)(
+    "persists $id and routes the next turn to it",
+    async ({ id, provider }) => {
+      const f = await chatFixture({ modelSelectorEnabled: true });
+      await f.owner.mutation(api.users.setChatModel, { model: id });
+      expect(await f.owner.query(api.users.getChatSettings, {})).toMatchObject({
+        model: id,
+        selectedModel: { id, provider },
+        models: [...CHAT_MODELS],
+      });
+      const turn = await f.send();
+      expect(
+        (await f.t.run((ctx) => ctx.db.get(turn.assistantMessageId)))
+          ?.generationTarget,
+      ).toEqual({ model: id, provider });
+    },
+  );
 
   it.each([
     [undefined, false],
@@ -88,7 +109,7 @@ describe("model assignment and blind evaluation", () => {
         modelSelectorEnabled,
         model: modelSelectorEnabled ? "qwen/qwen3.8-27b" : null,
         selectedModel: modelSelectorEnabled
-          ? getChatModel("qwen/qwen3.8-27b")
+          ? getSavedChatModel("qwen/qwen3.8-27b")
           : null,
         models: modelSelectorEnabled ? [...CHAT_MODELS] : [],
       });
@@ -98,17 +119,11 @@ describe("model assignment and blind evaluation", () => {
           ?.generationTarget,
       ).toEqual({ provider: "openrouter", model: "qwen/qwen3.8-27b" });
       if (modelSelectorEnabled) {
-        await f.owner.mutation(api.users.setChatModel, {
-          model: "qwen/qwen3.8-27b",
-        });
-        expect((await f.t.run((ctx) => ctx.db.get(f.userId)))?.chatModel).toBe(
-          "qwen/qwen3.8-27b",
-        );
-        await expect(
-          f.owner.mutation(api.users.setChatModel, {
-            model: "qwen/qwen3.8-max-0902",
-          }),
-        ).rejects.toThrow(/Unsupported/);
+        for (const model of ["qwen/qwen3.8-27b", "qwen/qwen3.8-max-0902"]) {
+          await expect(
+            f.owner.mutation(api.users.setChatModel, { model }),
+          ).rejects.toThrow(/Unsupported/);
+        }
       }
     },
   );
