@@ -1,4 +1,8 @@
 import { expect, it, vi } from "vitest";
+import {
+  PRODUCT_CONTRACT_VERSION,
+  SYNAPSE_VOICE_VERSION,
+} from "../convex/prompts";
 import { chatFixture } from "./helpers";
 
 // Telemetry is an external boundary. Context, auth, persistence and usage stay real.
@@ -91,7 +95,7 @@ it("OpenRouter failures are recorded without any Gemini fallback or cache ID", a
 it("Gemini preserves its Flash fallback and cached-content request", async () => {
   const result = await runStream("gemini-3.1-pro-preview", [failure, success]);
   expect(result.message?.generationConfig?.voicePromptVersion).toBe(
-    "synapse-voice-v2.2.0",
+    SYNAPSE_VOICE_VERSION,
   );
   expect(result.requests.map((r) => r.model)).toEqual([
     "gemini-3.1-pro-preview",
@@ -133,6 +137,13 @@ it.each([
       model,
       provider,
       compilation: "Memory",
+      system_instruction: expect.stringContaining(
+        "compare plausible explanations",
+      ),
+    });
+    expect(result.message?.generationConfig).toMatchObject({
+      productContractVersion: PRODUCT_CONTRACT_VERSION,
+      voicePromptVersion: SYNAPSE_VOICE_VERSION,
     });
     expect(result.message?.generationTarget).toEqual({ model, provider });
     expect(result.text).toBe("Answer");

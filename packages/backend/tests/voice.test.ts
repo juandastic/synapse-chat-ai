@@ -56,13 +56,21 @@ it("regenerates an old turn with the current voice and original persona", async 
   const f = await chatFixture();
   const turn = await f.send("Estoy pensando en una idea");
   await f.finish(turn.assistantMessageId);
-  const old = { ...snapshot, personalityVersion: "synapse-voice-v2.0.0" };
+  const old = {
+    ...snapshot,
+    personalityVersion: "synapse-voice-v2.2.0",
+    productContractVersion: "product-contract-v2.0.0",
+  };
   await f.t.run((ctx) => ctx.db.patch(turn.sessionId, { promptSnapshot: old }));
   const retry = await f.owner.mutation(api.messages.resend, {
     userMessageId: turn.userMessageId,
   });
   const context = await f.t.action(internal.chat.prepareContext, retry);
   expect(context.voicePromptVersion).toBe(SYNAPSE_VOICE_VERSION);
+  expect(context.productContractVersion).toBe(PRODUCT_CONTRACT_VERSION);
+  expect(context.systemInstruction).toContain("compare plausible explanations");
+  expect(context.systemInstruction).toContain("Never invent a mechanism");
+  expect(context.systemInstruction).not.toContain("menu of interpretations");
   expect(context.systemInstruction).toContain(snapshot.personaPrompt);
   expect(context.systemInstruction).toContain("silently set aside");
   expect(context.systemInstruction).not.toContain(
