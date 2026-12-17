@@ -19,6 +19,8 @@ import type * as cortexProcessor from "../cortexProcessor.js";
 import type * as demo from "../demo.js";
 import type * as graph from "../graph.js";
 import type * as http from "../http.js";
+import type * as mcp from "../mcp.js";
+import type * as mcpMemory from "../mcpMemory.js";
 import type * as messages from "../messages.js";
 import type * as notion from "../notion.js";
 import type * as notionConfig from "../notionConfig.js";
@@ -53,6 +55,8 @@ declare const fullApi: ApiFromModules<{
   demo: typeof demo;
   graph: typeof graph;
   http: typeof http;
+  mcp: typeof mcp;
+  mcpMemory: typeof mcpMemory;
   messages: typeof messages;
   notion: typeof notion;
   notionConfig: typeof notionConfig;
@@ -98,4 +102,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   r2: import("@convex-dev/r2/_generated/component.js").ComponentApi<"r2">;
+  mcp: import("@convex-dev/mcp/_generated/component.js").ComponentApi<"mcp">;
 };

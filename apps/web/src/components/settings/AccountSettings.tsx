@@ -1,3 +1,4 @@
+import { MemoryConnections } from "./MemoryConnections";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUser } from "@clerk/clerk-react";
@@ -64,6 +65,8 @@ export function AccountSettings() {
           </div>
         </dl>
       </section>
+
+      {!isDemoUser && <MemoryConnections />}
 
       {/* Legal links section */}
       <section className="mt-6 rounded-2xl border border-border/50 bg-card p-5">

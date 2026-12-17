@@ -1,3 +1,4 @@
+import { ConnectMemory } from "./pages/ConnectMemory";
 import { SignedIn, SignedOut } from "@clerk/clerk-react";
 import { Routes, Route } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
@@ -18,6 +19,7 @@ function App() {
   return (
     <div className="h-screen w-screen bg-background">
       <Routes>
+        <Route path="/connect" element={<ConnectMemory />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/delete-account" element={<DeleteAccountInfoPage />} />

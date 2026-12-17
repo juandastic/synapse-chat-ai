@@ -1,3 +1,4 @@
+import { mcp } from "./mcp";
 import type { PreviousSession } from "./sessions";
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
@@ -72,6 +73,7 @@ function corsHeaders(request: Request): Record<string, string> {
 // =============================================================================
 
 const http = httpRouter();
+mcp.registerRoutes(http);
 
 http.route({ path: "/audio/transcribe", method: "POST", handler: transcribe });
 http.route({

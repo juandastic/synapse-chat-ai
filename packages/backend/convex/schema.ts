@@ -6,6 +6,24 @@ import { CHAT_MODELS, LEGACY_CHAT_MODELS } from "./chatModels";
 export const pdfValidator = v.object({ key: v.string(), name: v.string() });
 
 export default defineSchema({
+  mcpOperations: defineTable({
+    userId: v.id("users"),
+    connectionId: v.string(),
+    digest: v.string(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("unknown"),
+    ),
+  })
+    .index("by_user", ["userId"])
+    .index("by_digest", ["userId", "digest"]),
+  mcpReadLimits: defineTable({
+    userId: v.id("users"),
+    since: v.number(),
+    count: v.number(),
+  }).index("by_user", ["userId"]),
   // ===========================================================================
   // Users
   // ===========================================================================
