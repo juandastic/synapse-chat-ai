@@ -99,6 +99,25 @@ const editor = () => screen.getByRole("textbox");
 const sendButton = () =>
   screen.getByRole("button", { name: "chatInput.sendMessage" });
 
+it("keeps oversized drafts and blocks Enter until the trimmed text fits", async () => {
+  render(<ChatInput />);
+  const text = "x".repeat(100_000);
+  fireEvent.change(editor(), { target: { value: text + "!" } });
+  expect(sendButton()).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("chatInput.tooLong");
+  fireEvent.keyDown(editor(), { key: "Enter" });
+  expect(f.send).not.toHaveBeenCalled();
+  expect(editor()).toHaveValue(text + "!");
+  fireEvent.change(editor(), { target: { value: ` ${text} ` } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("chatInput.characterCount")).toBeInTheDocument();
+  fireEvent.click(sendButton());
+  await waitFor(() =>
+    expect(f.send).toHaveBeenCalledWith({ threadId: "thread", content: text }),
+  );
+  expect(screen.queryByText("chatInput.characterCount")).toBeNull();
+});
+
 it("sends trimmed content and starts the returned assistant stream", async () => {
   const user = userEvent.setup();
   render(<ChatInput />);

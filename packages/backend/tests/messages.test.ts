@@ -34,7 +34,29 @@ describe("message lifecycle", () => {
     ).toHaveLength(1);
   });
 
-  it.each(["   ", "x".repeat(10001)])(
+  it("accepts 100,000 trimmed characters on send and edit and preserves the turn on oversized edits", async () => {
+    const f = await chatFixture();
+    const content = "x".repeat(100_000);
+    const turn = await f.send(` ${content} `);
+    await f.finish(turn.assistantMessageId);
+    const edit = (text: string) =>
+      f.owner.mutation(api.messages.editLastMessageAndResend, {
+        messageId: turn.userMessageId,
+        content: text,
+      });
+    await expect(edit(content + "!")).rejects.toThrow(/maximum length/);
+    const readTurn = () =>
+      f.owner.query(api.messages.list, { threadId: f.threadId });
+    expect((await readTurn()).map((m) => m.content)).toEqual([
+      content,
+      "Answer",
+    ]);
+    const replacement = "y".repeat(100_000);
+    await edit(` ${replacement} `);
+    expect((await readTurn()).map((m) => m.content)).toEqual([replacement, ""]);
+  });
+
+  it.each(["   ", "x".repeat(100_001)])(
     "rejects invalid content without creating messages or sessions",
     async (content) => {
       const f = await chatFixture();

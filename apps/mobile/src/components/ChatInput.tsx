@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "@synapse/backend/api";
 import {
   CHAT_MODELS,
+  MAX_MESSAGE_LENGTH,
   MAX_PDF_BYTES,
   DEFAULT_CHAT_MODEL,
   type ChatModelOption,
@@ -146,11 +147,19 @@ export function ChatInput({ threadId }: ChatInputProps) {
     return () => clearTimeout(focusTimer);
   }, [editingMessage, clearImages]);
 
+  const trimmedContent = content.trim();
+  const tooLong = trimmedContent.length > MAX_MESSAGE_LENGTH;
+  const characterCount =
+    trimmedContent.length > 0 &&
+    t(tooLong ? "chatInput.tooLong" : "chatInput.characterCount", {
+      length: trimmedContent.length,
+      limit: MAX_MESSAGE_LENGTH,
+    });
+
   const handleSubmit = useCallback(async () => {
-    const trimmedContent = content.trim();
     const hasImages = images.length > 0;
 
-    if (!trimmedContent && !hasImages && !pdf) return;
+    if (tooLong || (!trimmedContent && !hasImages && !pdf)) return;
     if (
       isSubmitting ||
       isSavingModel ||
@@ -303,6 +312,8 @@ export function ChatInput({ threadId }: ChatInputProps) {
     }
   }, [
     content,
+    trimmedContent,
+    tooLong,
     pdf,
     generatePdfUpload,
     images,
@@ -344,7 +355,8 @@ export function ChatInput({ threadId }: ChatInputProps) {
     isSubmitting || isSavingModel || isGenerating || isAtLimit;
   const isDisabled = baseDisabled || voiceBusy;
   const canSubmit =
-    (content.trim().length > 0 || images.length > 0 || !!pdf) &&
+    !tooLong &&
+    (trimmedContent.length > 0 || images.length > 0 || !!pdf) &&
     !isDisabled &&
     !modelUnavailable;
   const canAttach = !editingMessage && images.length < maxImages && !isDisabled;
@@ -629,7 +641,6 @@ export function ChatInput({ threadId }: ChatInputProps) {
             multiline
             // @ts-expect-error -- bounces is not in RN types but passed through to UIScrollView on iOS
             bounces={false}
-            maxLength={10000}
             editable={!isDisabled}
             returnKeyType="default"
           />
@@ -684,6 +695,15 @@ export function ChatInput({ threadId }: ChatInputProps) {
           </View>
         )}
       </View>
+
+      {characterCount && (
+        <Text
+          style={tooLong ? s.errorText : s.usage}
+          accessibilityLiveRegion={tooLong ? "polite" : "none"}
+        >
+          {characterCount}
+        </Text>
+      )}
 
       {/* Error */}
       {error && <Text style={s.errorText}>{error}</Text>}

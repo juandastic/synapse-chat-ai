@@ -129,4 +129,5 @@ export function getSavedChatModel(id: string = DEFAULT_CHAT_MODEL.id) {
   );
 }
 
+export const MAX_MESSAGE_LENGTH = 100_000;
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;

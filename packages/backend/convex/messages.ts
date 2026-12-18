@@ -16,7 +16,11 @@ import {
 import { checkDailyUsage } from "./usageLimits";
 import { r2 } from "./r2";
 import { pdfValidator } from "./schema";
-import { getAssignedChatModel, getSavedChatModel } from "./chatModels";
+import {
+  getAssignedChatModel,
+  getSavedChatModel,
+  MAX_MESSAGE_LENGTH,
+} from "./chatModels";
 import { Doc } from "./_generated/dataModel";
 
 /** Only metadata consumed by the chat UI crosses the public query boundary. */
@@ -53,7 +57,6 @@ export function publicMessage(message: Doc<"messages">) {
 // Configuration
 // =============================================================================
 
-const MAX_MESSAGE_LENGTH = 10_000;
 const DEFAULT_MESSAGE_LIMIT = 50;
 const MAX_MESSAGE_LIMIT = 200;
 const MAX_FEEDBACK_NOTE_LENGTH = 2_000;

@@ -12,6 +12,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@synapse/backend/api";
 import {
   CHAT_MODELS,
+  MAX_MESSAGE_LENGTH,
   MAX_PDF_BYTES,
   DEFAULT_CHAT_MODEL,
   getChatModel,
@@ -228,11 +229,19 @@ export function ChatInput() {
     [releasePreview],
   );
 
+  const trimmedContent = content.trim();
+  const tooLong = trimmedContent.length > MAX_MESSAGE_LENGTH;
+  const characterCount =
+    trimmedContent.length > 0 &&
+    t(tooLong ? "chatInput.tooLong" : "chatInput.characterCount", {
+      length: trimmedContent.length,
+      limit: MAX_MESSAGE_LENGTH,
+    });
+
   const handleSubmit = useCallback(async () => {
-    const trimmedContent = content.trim();
     const hasImages = images.length > 0;
 
-    if (!trimmedContent && !hasImages && !pdf) return;
+    if (tooLong || (!trimmedContent && !hasImages && !pdf)) return;
     if (
       isSubmitting ||
       isSavingModel ||
@@ -307,6 +316,8 @@ export function ChatInput() {
     }
   }, [
     content,
+    trimmedContent,
+    tooLong,
     pdf,
     generatePdfUpload,
     images,
@@ -397,7 +408,8 @@ export function ChatInput() {
     isSubmitting || isSavingModel || isGenerating || isAtLimit;
   const isDisabled = baseDisabled || voiceBusy;
   const canSubmit =
-    (content.trim().length > 0 || images.length > 0 || !!pdf) &&
+    !tooLong &&
+    (trimmedContent.length > 0 || images.length > 0 || !!pdf) &&
     !isDisabled &&
     !incompatibleModel;
   const canAttach = (images.length < MAX_IMAGES || !pdf) && !isDisabled;
@@ -608,6 +620,17 @@ export function ChatInput() {
         </div>
       </div>
 
+      {characterCount && (
+        <p
+          className={cn(
+            "mt-2 text-center text-xs tabular-nums",
+            tooLong ? "text-destructive" : "text-muted-foreground",
+          )}
+          role={tooLong ? "alert" : undefined}
+        >
+          {characterCount}
+        </p>
+      )}
       {error && (
         <p className="mt-2 text-center text-xs text-destructive" role="alert">
           {error}

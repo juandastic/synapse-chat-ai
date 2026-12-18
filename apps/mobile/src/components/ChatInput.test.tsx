@@ -197,6 +197,24 @@ beforeEach(() => {
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
+it("keeps long pastes intact and enables sending at 100,000 trimmed characters", async () => {
+  await render(<ChatInput threadId={threadId} />);
+  const input = screen.getByPlaceholderText("chatInput.placeholder");
+  const text = "x".repeat(100_000);
+  expect(input.props.maxLength).toBeUndefined();
+  await fireEvent.changeText(input, text + "!");
+  expect(screen.getByText("chatInput.tooLong")).toBeTruthy();
+  expect(sendButton()).toBeDisabled();
+  await fireEvent.press(sendButton());
+  expect(mockSend).not.toHaveBeenCalled();
+  expect(input.props.value).toBe(text + "!");
+  await fireEvent.changeText(input, ` ${text} `);
+  expect(screen.queryByText("chatInput.tooLong")).toBeNull();
+  expect(screen.getByText("chatInput.characterCount")).toBeTruthy();
+  await fireEvent.press(sendButton());
+  expect(mockSend).toHaveBeenCalledWith({ threadId, content: text });
+});
+
 it("sends a trimmed new turn and starts its returned stream", async () => {
   await render(<ChatInput threadId={threadId} />);
   await fireEvent.changeText(

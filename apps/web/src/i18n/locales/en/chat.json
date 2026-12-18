@@ -25,6 +25,8 @@
     "consolidate": "Consolidate"
   },
   "chatInput": {
+    "characterCount": "{{length, number}} / {{limit, number}} characters",
+    "tooLong": "{{length, number}} / {{limit, number}} characters. Split the message before sending.",
     "waitingForResponse": "Waiting for response...",
     "placeholder": "Share what's on your mind...",
     "attachmentPreview": "Attachment preview",
