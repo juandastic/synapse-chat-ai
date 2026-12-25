@@ -214,11 +214,11 @@ export const MessageItem = memo(function MessageItem({
         color: colors.ink,
       },
       blockquote: {
+        backgroundColor: colors.accentLight,
         borderLeftWidth: 3,
         borderLeftColor: colors.accent,
         paddingLeft: 12,
         marginLeft: 0,
-        opacity: 0.8,
       },
       list_item: { marginBottom: 4 },
       strong: { fontWeight: "600" as const },
